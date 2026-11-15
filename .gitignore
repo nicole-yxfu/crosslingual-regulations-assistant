@@ -1,0 +1,11 @@
+# Source PDFs are public but re-downloaded via scripts/download_sources.py
+data/raw/*.pdf
+data/raw/*.part
+# Derived from the PDFs; regenerate with src/parse_po.py
+data/processed/
+
+.env
+__pycache__/
+*.pyc
+.venv/
+.DS_Store

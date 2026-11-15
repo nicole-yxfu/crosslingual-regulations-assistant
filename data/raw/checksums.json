@@ -1,0 +1,32 @@
+{
+  "po_msc_cl_2024": {
+    "sha256": "255d0ede4f2e9711c5187b1dab29d97f6cdd74a5fc06fe84f6d6e01cbae66cf6",
+    "bytes": 340206,
+    "url": "https://www.uni-stuttgart.de/universitaet/aktuelles/bekanntmachungen/dokumente/bekanntm_41_2024.pdf"
+  },
+  "po_msc_cl_2017": {
+    "sha256": "9a51a1e40231fdb3f1e79707b87526b917a87b85dfb5bba970edc4c209e5e468",
+    "bytes": 381941,
+    "url": "https://www.uni-stuttgart.de/universitaet/aktuelles/bekanntmachungen/dokumente/bekanntm_56_2017.pdf"
+  },
+  "po_msc_cl_2017_en": {
+    "sha256": "25778e5257faa013ed6f11355780e27edabfb723c9c9eaa44d47a830124eee6e",
+    "bytes": 192336,
+    "url": "https://www.uni-stuttgart.de/studium/studienangebot_assets/computational-linguistics/pdf/PO_MScCL_2017_english_indicative.pdf"
+  },
+  "mhb_msc_cl_2017_sose2018": {
+    "sha256": "eebe99726b700235da363f1be480ade677248fd1d9ad64b887b6e836cb9f7854",
+    "bytes": 292120,
+    "url": "https://www.student.uni-stuttgart.de/studienorganisation/modulhandbuecher/pdf/SoSe2018/MHB_88-976-2017-1.pdf"
+  },
+  "po_bsc_cl_2025": {
+    "sha256": "72e0a7466d6a4154b0116ab8a937bd71175f6a88c7290366d7f6c3b37165b319",
+    "bytes": 357665,
+    "url": "https://www.uni-stuttgart.de/universitaet/aktuelles/bekanntmachungen/dokumente/bekanntm_29_2025.pdf"
+  },
+  "po_msc_inf_se_2022": {
+    "sha256": "850fcad87e2dbf6a74ea8800de99ec14629b07d9643536c182aec6b551c3464c",
+    "bytes": 595608,
+    "url": "https://www.uni-stuttgart.de/universitaet/aktuelles/bekanntmachungen/dokumente/bekanntm_37_2022.pdf"
+  }
+}
