@@ -1,0 +1,56 @@
+id,de,en_official,en_student,zh,zh_student,po_ref,reviewed
+t01,Prüfungsordnung (PO),exam regulations,examination regulations,考试条例,考试规章,—,false
+t02,Modulhandbuch,module handbook,MHB,模块手册,课程手册,§ 3 Abs. 2,false
+t03,Prüfungsausschuss,Examination Committee,examining board,考试委员会,,§ 7,false
+t04,Vorsitzende des Prüfungsausschusses,chair of the Examination Committee,,考试委员会主席,,§ 7,false
+t05,Prüfungsamt,Examination Office,exam office,考试办公室,考试处,§ 9; § 17,false
+t06,Regelstudienzeit,standard period of study,,标准学制,规定学习年限,§ 4 Abs. 1,false
+t07,Fachsemester,,semester of study,专业学期,第几学期,§ 6 Abs. 1,false
+t08,ECTS-Credits,ECTS credits,CP; credit points,ECTS 学分,学分,§ 3,false
+t09,Modul,module,,模块,课,§ 3,false
+t10,Pflichtmodul,compulsory module,mandatory module,必修模块,必修课,§ 5 Abs. 2,false
+t11,Wahlmodul,elective,elective module,选修模块,选修课,§ 5 Abs. 3,false
+t12,Katalog,catalog,catalogue,选修目录,方向,§ 5 Abs. 3,false
+t13,Schlüsselqualifikation,key competency,key competence; key skills,关键能力课程,通识课,§ 5 Abs. 2,false
+t14,Zusatzmodul,additional module,,附加模块,额外选的课,§ 22 Abs. 2,false
+t15,Übersichtsplan,,individual study plan,个人选课计划,,§ 5 Abs. 4,false
+t16,Studienleistung,academic achievement,coursework,学业要求,平时作业/成绩,§ 10 Abs. 2,false
+t17,Prüfungsleistung,examination,assessment,考试成绩,考试,§ 10 Abs. 3,false
+t18,Prüfungsvorleistung (V),,exam prerequisite,考试前置条件,考试资格作业,§ 10 Abs. 2,false
+t19,unbenotete Studienleistung (USL),,ungraded coursework; pass/fail,不计分的学业要求,只要求通过,Anlage,false
+t20,benotete Studienleistung (BSL),,graded coursework,计分的学业要求,,Anlage,false
+t21,lehrveranstaltungsbegleitende Prüfung (LBP),course-related examination,continuous assessment,随堂考核,平时考核,§ 12,false
+t22,Modulprüfung,module examination,,模块考试,期末考,§ 10 Abs. 1,false
+t23,Modulteilprüfung,sub-module examination,partial exam,模块分项考试,,§ 3 Abs. 1,false
+t24,mündliche Modulprüfung,oral module examination,oral exam,口试,,§ 13,false
+t25,schriftliche Modulprüfung,written module examination,written exam,笔试,,§ 14,false
+t26,Wiederholungsprüfung,,resit; retake,补考,重考,§ 19,false
+t27,zweite Wiederholung,,second resit,第二次补考,,§ 19 Abs. 3,false
+t28,mündliche Nachprüfung,,oral supplementary exam,口头补充考试,,§ 19 Abs. 4,false
+t29,Rücktritt,withdrawal,deregistration; drop an exam,退考,弃考,§ 17 Abs. 1,false
+t30,Versäumnis,absence,no-show,缺考,,§ 17,false
+t31,triftige Gründe,valid reasons,good cause,正当理由,,§ 17 Abs. 2,false
+t32,ärztliches Attest,medical certificate,sick note,医生证明,病假条,§ 17 Abs. 2,false
+t33,Täuschung,deception,cheating,作弊,,§ 17,false
+t34,Ordnungsverstoß,breach of regulations,,违反考场秩序,,§ 17,false
+t35,nicht ausreichend (5.0),insufficient,fail,不及格（5.0）,挂科,§ 16; § 17 Abs. 1,false
+t36,nicht bestanden,,failed,未通过,挂了,§ 18,false
+t37,endgültig nicht bestanden,,failed for good,最终未通过,彻底挂了,§ 18 Abs. 4,false
+t38,Prüfungsanspruch,right to admission to examination,,考试资格,,§ 5 Abs. 5; § 6 Abs. 1,false
+t39,Anrechnung,recognition,credit transfer,学分认定,转学分,§ 20,false
+t40,Urlaubssemester / Beurlaubung,semesters of leave,leave of absence,休学学期,休学,§ 10 Abs. 4; § 19 Abs. 5,false
+t41,Masterarbeit,master's thesis,thesis,硕士论文,毕业论文,§ 24,false
+t42,Bearbeitungsfrist,processing time,thesis deadline,完成期限,论文写作期限,§ 24 Abs. 5,false
+t43,Gesamtnote,overall grade,final grade,总成绩,毕业总分,§ 26,false
+t44,Zeugnis,certificate,transcript,成绩证书,,§ 26,false
+t45,Masterurkunde,master's degree certificate,diploma,硕士学位证书,毕业证,§ 27,false
+t46,Prüferin / Prüfer,examiner,,考官,,§ 8,false
+t47,Beisitzerin / Beisitzer,assessor,,陪考人,,§ 8,false
+t48,Zulassung,admission,,考试准入,报名资格,§ 9,false
+t49,Freischussregelung,regulation on optional trial examination,free attempt,免考次数规则（自由尝试）,,§ 25,false
+t50,Übergangsbestimmung,interim regulation,transitional provision,过渡条款,新旧版本过渡,§ 30,false
+t51,Inkrafttreten,entry into force,,生效,,§ 30 Abs. 1,false
+t52,Fachsprache,course language,language of instruction,授课语言,,§ 11,false
+t53,Einsicht in die Prüfungsakten,inspection of examination files,,查阅考试档案,查卷,§ 28,false
+t54,Auflagenmodul,,requirement module,补修模块,入学附加课,—,false
+t55,noch nicht bestandenes Wahlmodul wechseln,,drop a failed module,更换未通过的选修模块,把挂掉的选修换掉,§ 5 Abs. 5,false

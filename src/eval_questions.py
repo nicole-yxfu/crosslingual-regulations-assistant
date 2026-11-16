@@ -1,0 +1,232 @@
+"""Evaluation question format, validator and gold-chunk lookup.
+
+One JSONL line = one question in one language. The three language versions of a
+question share the same `qid`.
+
+    {"qid": "q001", "lang": "zh", "text": "挂科了能补考几次？",
+     "type": "single", "enrollment_date": null, "switched_to_new_po": null,
+     "gold_chunk_ids": ["po_msc_cl_2024:§19:Abs2", "po_msc_cl_2024:§19:Abs3"],
+     "gold_match": "any", "source": "synthetic", "source_ref": "guide 1.3.4",
+     "expected_answer": "一次；整个学业中第二次补考最多 3 次（§ 19 Abs. 2–3）", "notes": ""}
+
+Rules (plan, "W1 开工前先定的三条规则"):
+  * type: single | multi_step | refusal | version | source_conflict
+  * gold_match: "any" = hit if any gold chunk is retrieved; "all" = every gold
+    chunk must be retrieved. multi_step questions use "all" and need >= 2 gold.
+  * refusal questions have no gold chunks (the corpus does not answer them).
+  * enrollment_date: "YYYY-MM" or "YYYY-MM-DD" when the question depends on the
+    student's start date, else null. Without it the current PO 2024 applies.
+  * source: synthetic (drafted by Claude, reviewed by hand) | whatsapp_group (asked
+    by students in the program's WhatsApp group, anonymised) — reported separately.
+    source_ref says where a synthetic question came from (e.g. "guide 4.3").
+
+Usage:
+    python src/eval_questions.py validate data/eval/questions_v0.jsonl
+    python src/eval_questions.py find Wiederholung zweite         # look up gold chunk ids
+    python src/eval_questions.py overlap data/eval/questions_v0.jsonl  # question↔gold word overlap
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROCESSED = ROOT / "data" / "processed"
+CORPUS_FILES = ("po_chunks.jsonl", "procedure_chunks.jsonl", "guide_chunks.jsonl")
+
+LANGS = {"zh", "en", "de"}
+TYPES = {"single", "multi_step", "refusal", "version", "source_conflict"}
+SOURCES = {"synthetic", "whatsapp_group"}
+REQUIRED = ("qid", "lang", "text", "type", "enrollment_date", "switched_to_new_po",
+            "gold_chunk_ids", "gold_match", "source")
+DATE_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$")
+
+
+def load_corpus(files=CORPUS_FILES) -> dict[str, dict]:
+    chunks: dict[str, dict] = {}
+    for name in files:
+        path = PROCESSED / name
+        if path.exists():
+            with path.open(encoding="utf-8") as f:
+                for line in f:
+                    c = json.loads(line)
+                    chunks[c["chunk_id"]] = c
+    return chunks
+
+
+def validate_question(q: dict, chunk_ids: set[str]) -> list[str]:
+    """Return a list of problems with one question (empty = valid)."""
+    errs = [f"missing field '{k}'" for k in REQUIRED if k not in q]
+    if errs:
+        return errs
+    if q["lang"] not in LANGS:
+        errs.append(f"lang must be one of {sorted(LANGS)}")
+    if q["type"] not in TYPES:
+        errs.append(f"type must be one of {sorted(TYPES)}")
+    if q["source"] not in SOURCES:
+        errs.append(f"source must be one of {sorted(SOURCES)}")
+    if not str(q["text"]).strip():
+        errs.append("empty text")
+    if q["gold_match"] not in ("any", "all"):
+        errs.append("gold_match must be 'any' or 'all'")
+    if q["enrollment_date"] is not None and not DATE_RE.match(str(q["enrollment_date"])):
+        errs.append("enrollment_date must be YYYY-MM, YYYY-MM-DD or null")
+    if q["switched_to_new_po"] not in (True, False, None):
+        errs.append("switched_to_new_po must be true, false or null")
+
+    gold = q["gold_chunk_ids"]
+    if not isinstance(gold, list):
+        return errs + ["gold_chunk_ids must be a list"]
+    unknown = [g for g in gold if g not in chunk_ids]
+    if unknown:
+        errs.append(f"unknown gold chunk ids: {unknown}")
+    if q["type"] == "refusal" and gold:
+        errs.append("refusal questions must have no gold chunks")
+    if q["type"] != "refusal" and not gold:
+        errs.append("non-refusal questions need at least one gold chunk")
+    if q["type"] == "multi_step" and (q["gold_match"] != "all" or len(gold) < 2):
+        errs.append("multi_step questions need gold_match 'all' and >= 2 gold chunks")
+    if q["type"] == "version" and q["enrollment_date"] is None:
+        errs.append("version questions need an enrollment_date")
+    return errs
+
+
+def validate_file(path: Path, chunk_ids: set[str]) -> tuple[list[dict], list[str]]:
+    questions, problems = [], []
+    seen: set[tuple[str, str]] = set()
+    with path.open(encoding="utf-8") as f:
+        lines = f.readlines()
+    for n, line in enumerate(lines, start=1):
+        if not line.strip():
+            continue
+        try:
+            q = json.loads(line)
+        except json.JSONDecodeError as e:
+            problems.append(f"line {n}: invalid JSON ({e})")
+            continue
+        for err in validate_question(q, chunk_ids):
+            problems.append(f"line {n} ({q.get('qid')}/{q.get('lang')}): {err}")
+        key = (q.get("qid"), q.get("lang"))
+        if key in seen:
+            problems.append(f"line {n}: duplicate qid+lang {key}")
+        seen.add(key)
+        questions.append(q)
+
+    # The language versions of one qid must agree on everything but the text.
+    by_qid: dict[str, list[dict]] = {}
+    for q in questions:
+        by_qid.setdefault(q.get("qid"), []).append(q)
+    shared = ("type", "enrollment_date", "switched_to_new_po", "gold_chunk_ids", "gold_match")
+    for qid, versions in by_qid.items():
+        for k in shared:
+            if len({json.dumps(v.get(k), sort_keys=True) for v in versions}) > 1:
+                problems.append(f"{qid}: language versions disagree on '{k}'")
+    return questions, problems
+
+
+def summary(questions: list[dict]) -> str:
+    qids = {q["qid"] for q in questions}
+    langs = Counter(q["lang"] for q in questions)
+    first = {}
+    for q in questions:
+        first.setdefault(q["qid"], q)
+    types = Counter(q["type"] for q in first.values())
+    sources = Counter(q["source"] for q in first.values())
+    return (f"{len(questions)} rows, {len(qids)} questions | langs {dict(langs)} | "
+            f"types {dict(types)} | sources {dict(sources)}")
+
+
+def find(terms: list[str], chunks: dict[str, dict], limit: int = 15) -> list[dict]:
+    """Chunks containing ALL terms (case-insensitive) in title or text."""
+    terms = [t.lower() for t in terms]
+    hits = []
+    for c in chunks.values():
+        hay = f"{c.get('paragraph_title') or ''} {c['text']}".lower()
+        if all(t in hay for t in terms):
+            hits.append(c)
+    return hits[:limit]
+
+
+WORD_RE = re.compile(r"[a-zäöüß]{4,}")
+STOPWORDS = {
+    # en
+    "what", "when", "where", "which", "with", "that", "this", "there", "have", "does", "from",
+    "into", "will", "would", "your", "they", "them", "then", "than", "also", "just", "still",
+    "only", "much", "many", "more", "need", "about", "after", "before", "other", "same",
+    # de
+    "eine", "einen", "einem", "einer", "ich", "mich", "mir", "kann", "darf", "muss", "wird",
+    "werden", "wenn", "dann", "auch", "noch", "oder", "nicht", "wie", "viele", "für", "mit",
+    "dass", "sind", "habe", "ist", "das", "der", "die", "den", "dem", "des", "von", "bei",
+    "nach", "zum", "zur", "über", "unter", "aus", "ein", "und", "auf", "hat", "haben",
+}
+
+
+def content_words(text: str) -> set[str]:
+    return {w for w in WORD_RE.findall(text.lower()) if w not in STOPWORDS}
+
+
+def gold_overlap(q: dict, chunks: dict[str, dict]) -> tuple[set[str], float] | None:
+    """Words (>= 4 letters, no stopwords) the question shares with its gold chunks.
+
+    The German questions must not simply copy statute vocabulary (Wahlmodul,
+    Prüfungsausschuss, ...), otherwise German retrieval looks easier than it is.
+    Not defined for Chinese (no shared words with German text) or refusals.
+    """
+    if q["lang"] == "zh" or not q["gold_chunk_ids"]:
+        return None
+    words = content_words(q["text"])
+    if not words:
+        return set(), 0.0
+    gold = set()
+    for g in q["gold_chunk_ids"]:
+        if g in chunks:
+            gold |= content_words(chunks[g]["text"])
+    shared = words & gold
+    return shared, len(shared) / len(words)
+
+
+def overlap_report(questions: list[dict], chunks: dict[str, dict]) -> str:
+    lines, by_lang = [], {}
+    for q in questions:
+        r = gold_overlap(q, chunks)
+        if r is None:
+            continue
+        shared, ratio = r
+        by_lang.setdefault(q["lang"], []).append(ratio)
+        if shared:
+            lines.append(f"  {q['qid']}/{q['lang']} {ratio:.2f} {sorted(shared)}")
+    head = [f"mean question↔gold word overlap: "
+            + ", ".join(f"{k} {sum(v) / len(v):.3f} (n={len(v)})" for k, v in sorted(by_lang.items()))]
+    return "\n".join(head + lines)
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 2 or argv[0] not in ("validate", "find", "overlap"):
+        print(__doc__)
+        return 2
+    chunks = load_corpus()
+    if not chunks:
+        print("no chunks — run src/parse_po.py and src/parse_extra.py first", file=sys.stderr)
+        return 1
+    if argv[0] == "find":
+        for c in find(argv[1:], chunks):
+            snippet = re.sub(r"\s+", " ", c["text"])[:160]
+            print(f"{c['chunk_id']}\n    {c['citation']}\n    {snippet}\n")
+        return 0
+    questions, problems = validate_file(Path(argv[1]), set(chunks))
+    if argv[0] == "overlap":
+        print(overlap_report(questions, chunks))
+        return 0
+    print(summary(questions) if questions else "no questions")
+    for p in problems:
+        print("  ERROR", p)
+    print("OK" if not problems else f"{len(problems)} problem(s)")
+    return 0 if not problems else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

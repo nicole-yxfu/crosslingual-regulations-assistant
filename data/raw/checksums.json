@@ -28,5 +28,10 @@
     "sha256": "850fcad87e2dbf6a74ea8800de99ec14629b07d9643536c182aec6b551c3464c",
     "bytes": 595608,
     "url": "https://www.uni-stuttgart.de/universitaet/aktuelles/bekanntmachungen/dokumente/bekanntm_37_2022.pdf"
+  },
+  "procedure_exam_organization_en": {
+    "sha256": "11a6982411056e2d56bd88f8f4a11bc6d1b90cc65663ff018fb8df4ba600a56b",
+    "bytes": 95575,
+    "url": "https://www.student.uni-stuttgart.de/en/exams"
   }
 }

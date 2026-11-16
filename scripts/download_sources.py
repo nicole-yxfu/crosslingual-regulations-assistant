@@ -38,14 +38,20 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def fetch(url: str, dest: Path, retries: int = 3) -> None:
+def looks_like(fmt: str, data: bytes) -> bool:
+    if fmt == "pdf":
+        return data.startswith(b"%PDF")
+    return b"<html" in data[:2048].lower()
+
+
+def fetch(url: str, dest: Path, fmt: str = "pdf", retries: int = 3) -> None:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     for attempt in range(1, retries + 1):
         try:
             with urllib.request.urlopen(req, timeout=60) as resp:
                 data = resp.read()
-            if not data.startswith(b"%PDF"):
-                raise ValueError(f"response is not a PDF (starts with {data[:16]!r})")
+            if not looks_like(fmt, data):
+                raise ValueError(f"response is not {fmt} (starts with {data[:16]!r})")
             tmp = dest.with_suffix(".part")
             tmp.write_bytes(data)
             tmp.replace(dest)
@@ -68,13 +74,20 @@ def main() -> int:
 
     failed = []
     for doc in docs:
-        dest = RAW_DIR / f"{doc['doc_id']}.pdf"
+        if doc.get("local_only"):
+            # Not downloadable and not redistributed: only check it is in place.
+            local = ROOT / doc["local_file"]
+            status = "present" if local.exists() else f"MISSING — copy it to {doc['local_file']}"
+            print(f"local  {doc['doc_id']} ({status})")
+            continue
+        fmt = doc.get("format", "pdf")
+        dest = RAW_DIR / f"{doc['doc_id']}.{fmt}"
         if dest.exists() and not args.force:
             print(f"skip   {doc['doc_id']} (exists)")
         else:
             print(f"fetch  {doc['doc_id']} <- {doc['url']}")
             try:
-                fetch(doc["url"], dest)
+                fetch(doc["url"], dest, fmt)
             except Exception as exc:  # noqa: BLE001
                 print(f"FAILED {doc['doc_id']}: {exc}", file=sys.stderr)
                 failed.append(doc["doc_id"])
@@ -92,7 +105,8 @@ def main() -> int:
         }
 
     CHECKSUMS.write_text(json.dumps(checksums, indent=2) + "\n", encoding="utf-8")
-    print(f"\n{len(docs) - len(failed)}/{len(docs)} documents in {RAW_DIR.relative_to(ROOT)}")
+    remote = [d for d in docs if not d.get("local_only")]
+    print(f"\n{len(remote) - len(failed)}/{len(remote)} downloadable documents in {RAW_DIR.relative_to(ROOT)}")
     return 1 if failed else 0
 
 

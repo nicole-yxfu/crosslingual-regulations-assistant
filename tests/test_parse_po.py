@@ -38,6 +38,10 @@ class JoinLines(unittest.TestCase):
         # trailing space before the line break = the hyphen was not a line-break split
         self.assertEqual(P.join_lines(["Bachelor- ", "Abschluss"]), "Bachelor- Abschluss")
 
+    def test_wrapped_date_is_not_a_list_item(self):
+        self.assertEqual(P.join_lines(["die Ordnung vom", "25. Juli 2019 tritt außer Kraft."]),
+                         "die Ordnung vom 25. Juli 2019 tritt außer Kraft.")
+
     def test_list_items_stay_on_own_line(self):
         out = P.join_lines(["Die Masterprüfung besteht aus", "1. den Modulen,", "2. der Masterarbeit."])
         self.assertEqual(out, "Die Masterprüfung besteht aus\n1. den Modulen,\n2. der Masterarbeit.")

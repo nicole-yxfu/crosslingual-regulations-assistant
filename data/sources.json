@@ -1,5 +1,5 @@
 {
-  "_comment": "Corpus manifest. role: primary | old_version | table | reference | distractor. Dates are only filled where verified from the document; null = read it from the document's own § 30 when parsing.",
+  "_comment": "Corpus manifest. role: primary | old_version | table | reference | distractor | procedure | unofficial. source_tier: regulation (legally binding PO) > procedure (official, non-binding: exam office pages, module handbook) > guide (unofficial). format: pdf (default) | html. local_only docs have no URL, are never committed and are not redistributed. Dates are only filled where verified from the document; null = read it from the document itself.",
   "documents": [
     {
       "doc_id": "po_msc_cl_2024",
@@ -13,7 +13,8 @@
       "role": "primary",
       "valid_from": "2024-10-01",
       "valid_to": null,
-      "url": "https://www.uni-stuttgart.de/universitaet/aktuelles/bekanntmachungen/dokumente/bekanntm_41_2024.pdf"
+      "url": "https://www.uni-stuttgart.de/universitaet/aktuelles/bekanntmachungen/dokumente/bekanntm_41_2024.pdf",
+      "source_tier": "regulation"
     },
     {
       "doc_id": "po_msc_cl_2017",
@@ -25,10 +26,11 @@
       "doc_type": "pruefungsordnung",
       "language": "de",
       "role": "old_version",
-      "valid_from": null,
+      "valid_from": "2017-10-01",
       "valid_to": "2024-09-30",
       "_note": "Repealed by PO 2024 § 30(1); students who started earlier may finish under it until 2028-03-31 (PO 2024 § 30(3)).",
-      "url": "https://www.uni-stuttgart.de/universitaet/aktuelles/bekanntmachungen/dokumente/bekanntm_56_2017.pdf"
+      "url": "https://www.uni-stuttgart.de/universitaet/aktuelles/bekanntmachungen/dokumente/bekanntm_56_2017.pdf",
+      "source_tier": "regulation"
     },
     {
       "doc_id": "po_msc_cl_2017_en",
@@ -40,10 +42,11 @@
       "doc_type": "pruefungsordnung_translation",
       "language": "en",
       "role": "reference",
-      "valid_from": null,
+      "valid_from": "2017-10-01",
       "valid_to": null,
       "_note": "Not indexed for retrieval; used to check the terminology table and English question wording.",
-      "url": "https://www.uni-stuttgart.de/studium/studienangebot_assets/computational-linguistics/pdf/PO_MScCL_2017_english_indicative.pdf"
+      "url": "https://www.uni-stuttgart.de/studium/studienangebot_assets/computational-linguistics/pdf/PO_MScCL_2017_english_indicative.pdf",
+      "source_tier": "regulation"
     },
     {
       "doc_id": "mhb_msc_cl_2017_sose2018",
@@ -57,7 +60,8 @@
       "role": "table",
       "valid_from": null,
       "valid_to": null,
-      "url": "https://www.student.uni-stuttgart.de/studienorganisation/modulhandbuecher/pdf/SoSe2018/MHB_88-976-2017-1.pdf"
+      "url": "https://www.student.uni-stuttgart.de/studienorganisation/modulhandbuecher/pdf/SoSe2018/MHB_88-976-2017-1.pdf",
+      "source_tier": "procedure"
     },
     {
       "doc_id": "po_bsc_cl_2025",
@@ -71,7 +75,8 @@
       "role": "distractor",
       "valid_from": "2025-10-01",
       "valid_to": null,
-      "url": "https://www.uni-stuttgart.de/universitaet/aktuelles/bekanntmachungen/dokumente/bekanntm_29_2025.pdf"
+      "url": "https://www.uni-stuttgart.de/universitaet/aktuelles/bekanntmachungen/dokumente/bekanntm_29_2025.pdf",
+      "source_tier": "regulation"
     },
     {
       "doc_id": "po_msc_inf_se_2022",
@@ -83,9 +88,47 @@
       "doc_type": "pruefungsordnung",
       "language": "de",
       "role": "distractor",
+      "valid_from": "2022-10-01",
+      "valid_to": null,
+      "url": "https://www.uni-stuttgart.de/universitaet/aktuelles/bekanntmachungen/dokumente/bekanntm_37_2022.pdf",
+      "source_tier": "regulation"
+    },
+    {
+      "doc_id": "procedure_exam_organization_en",
+      "title": "Exam organization — Student Service and Examination Office, Universität Stuttgart (web page, English)",
+      "short_name": "Prüfungsamt: Exam organization",
+      "bekanntmachung": null,
+      "program": "all",
+      "degree": null,
+      "doc_type": "procedure_web",
+      "language": "en",
+      "role": "procedure",
+      "source_tier": "procedure",
+      "format": "html",
       "valid_from": null,
       "valid_to": null,
-      "url": "https://www.uni-stuttgart.de/universitaet/aktuelles/bekanntmachungen/dokumente/bekanntm_37_2022.pdf"
+      "retrieved": "2026-11-15",
+      "_note": "Operational details for PO § 17 (withdrawal via C@MPUS, forms, sick notes, transcript codes). Web page: content can change; checksum records the retrieved version.",
+      "url": "https://www.student.uni-stuttgart.de/en/exams"
+    },
+    {
+      "doc_id": "guide_how_to_master_cl_2020",
+      "title": "How to Master: The ultimate guide for your studies — student representatives M.Sc. CL (November 2020)",
+      "short_name": "Studierendenleitfaden How to Master (2020)",
+      "bekanntmachung": null,
+      "program": "msc_cl",
+      "degree": "M.Sc.",
+      "doc_type": "student_guide",
+      "language": "en",
+      "role": "unofficial",
+      "source_tier": "guide",
+      "based_on": "po_msc_cl_2017",
+      "local_only": true,
+      "local_file": "data/local/guide_how_to_master_cl_2020.pdf",
+      "valid_from": null,
+      "valid_to": null,
+      "_note": "Not a public document and contains personal contact details: kept local, never committed. Written for PO 2017 (60 CP electives) and includes WiSe 2020/21 Corona rules.",
+      "url": null
     }
   ]
 }

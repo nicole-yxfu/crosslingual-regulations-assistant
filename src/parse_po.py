@@ -38,7 +38,9 @@ PART_RE = re.compile(r"^(I|II|III|IV|V|VI)\.\s+\S")
 PARA_RE = re.compile(r"^§\s*(\d+)\s+(.+)$")
 ANLAGE_RE = re.compile(r"^Anlage(?:\s*(\d+))?\s*:\s*(.*)$")
 ABS_RE = re.compile(r"^\((\d+)\)\s*(.*)$")
-LIST_ITEM_RE = re.compile(r"^(\d+\.|[a-z]\)|•)\s")
+MONTHS = ("Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember")
+# "1. die Unterlagen …" is a list item; "25. Juli 2019" at a line start is a wrapped date.
+LIST_ITEM_RE = re.compile(rf"^(\d+\.(?!\s*(?:{MONTHS})\b)|[a-z]\)|•)\s")
 ENTFAELLT_RE = re.compile(r"\s*[\[(]entfällt[\])]\s*$")
 SIGNATURE_RE = re.compile(r"^Stuttgart, den\b")
 # Words after a line-final hyphen that mean "keep the hyphen": "Studien- und Prüfungsleistungen"
@@ -260,7 +262,7 @@ def build_chunks(doc: dict, lines: list[Line]) -> tuple[list[dict], dict]:
     base = {
         k: doc[k]
         for k in ("doc_id", "short_name", "program", "degree", "doc_type", "language",
-                  "role", "valid_from", "valid_to", "bekanntmachung")
+                  "role", "source_tier", "valid_from", "valid_to", "bekanntmachung")
     }
     base["audience"] = "student"  # permission label; staff-only docs come later
 

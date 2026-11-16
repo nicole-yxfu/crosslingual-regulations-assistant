@@ -1,6 +1,9 @@
 # Source PDFs are public but re-downloaded via scripts/download_sources.py
 data/raw/*.pdf
+data/raw/*.html
 data/raw/*.part
+# local_only sources (not public, contain personal data) — never commit
+data/local/
 # Derived from the PDFs; regenerate with src/parse_po.py
 data/processed/
 
