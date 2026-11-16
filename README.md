@@ -17,7 +17,7 @@ exam-office pages, module handbook) > `guide` (unofficial).
 | doc_id | tier | role | |
 |---|---|---|---|
 | `po_msc_cl_2024` | regulation | current version | PO M.Sc. Computational Linguistics, 18.07.2024 (Amtl. Bek. 41/2024), in force 2024-10-01 |
-| `po_msc_cl_2017` | regulation | old version | PO M.Sc. Computational Linguistics, 03.08.2017 (56/2017), 2017-10-01 – 2024-09-30 |
+| `po_msc_cl_2017` | regulation | old version | PO M.Sc. Computational Linguistics, 03.08.2017 (56/2017), in force 2017-10-01 – 2024-09-30; students who started earlier and did not switch may finish under it until 2028-03-31 (§ 30 Abs. 3 PO 2024) |
 | `po_msc_cl_2017_en` | regulation | reference only | English indicative translation of the 2017 PO (source of the glossary's official English) |
 | `mhb_msc_cl_2017_sose2018` | procedure | tables | Modulhandbuch 976-2017, SoSe 2018 |
 | `procedure_exam_organization_en` | procedure | how-to | Exam office page "Exam organization" (withdrawal via C@MPUS, forms, sick notes) |
@@ -88,6 +88,11 @@ python evaluate.py compare ../results/A.jsonl ../results/B.jsonl   # exact McNem
   `get_applicable_po(enrollment_date, switched_to_new_po, as_of)`, never the LLM.
   The CL PO version that does not apply is removed before ranking; PO 2024 § 30
   stays for everyone, distractor POs and the guide always stay.
+  PO 2017 still matters until **2028-03-31**: students enrolled before winter
+  semester 2024/25 who did not switch may finish under it (§ 30 Abs. 3), and the
+  student guide is written for it. After that date `get_applicable_po` returns
+  PO 2024 for everyone (tested), and PO 2017 is kept only to explain where the
+  guide's outdated numbers come from.
 - **Retrievers** ([`src/retrieval.py`](src/retrieval.py)): BM25 written out by hand
   (no stemming: the floor) and BGE-M3 dense retrieval (embeddings cached).
 - **Metric** ([`src/evaluate.py`](src/evaluate.py)): Recall@5, gold_match any/all,
