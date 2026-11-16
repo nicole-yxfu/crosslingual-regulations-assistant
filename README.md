@@ -74,6 +74,28 @@ Glossary: [`data/glossary.csv`](data/glossary.csv) — 55 de / en / zh terms. Th
 checks every entry really occurs there); `en_student` / `zh_student` hold the words
 students actually use ("drop a failed module", "挂科").
 
+## Retrieval evaluation
+
+```bash
+cd src
+python versions.py 2023-10                                   # which PO applies (§ 30 PO 2024)
+python evaluate.py run ../data/eval/examples.jsonl --retriever bm25
+python evaluate.py run ../data/eval/examples.jsonl --retriever bge_m3
+python evaluate.py compare ../results/A.jsonl ../results/B.jsonl   # exact McNemar per language
+```
+
+- **Version filter first** ([`src/versions.py`](src/versions.py)): rule-based
+  `get_applicable_po(enrollment_date, switched_to_new_po, as_of)`, never the LLM.
+  The CL PO version that does not apply is removed before ranking; PO 2024 § 30
+  stays for everyone, distractor POs and the guide always stay.
+- **Retrievers** ([`src/retrieval.py`](src/retrieval.py)): BM25 written out by hand
+  (no stemming: the floor) and BGE-M3 dense retrieval (embeddings cached).
+- **Metric** ([`src/evaluate.py`](src/evaluate.py)): Recall@5, gold_match any/all,
+  broken down by question language, source and type; refusals are excluded.
+  Per-question hits go to `results/` for McNemar tests.
+- **Gold before results:** `run` refuses a question file that still contains
+  unreviewed drafts. Until the set is frozen, only the five examples are run.
+
 ## Findings so far
 
 - **The table of contents is not reliable.** The 2024 PO's TOC still lists
@@ -94,6 +116,7 @@ students actually use ("drop a failed module", "挂科").
 
 ## Roadmap
 
-See the project plan. W1 (this week): sources ✅ · guide + exam-office parsing ✅ ·
-question format + validator ✅ · glossary draft ✅ (needs review) · BGE-M3 ✅ ·
-evaluation set v0 (~60 questions) — next.
+See the project plan. W1: sources ✅ · guide + exam-office parsing ✅ · question
+format + validator ✅ · evaluation set v0, 92 questions × zh/en/de ✅ (needs review)
+· glossary draft ✅ (needs review) · BGE-M3 ✅. W2: freeze the evaluation set, then
+BM25 and BGE-M3 baselines (harness ✅, run on the examples only so far).

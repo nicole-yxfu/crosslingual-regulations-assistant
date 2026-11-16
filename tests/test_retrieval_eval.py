@@ -1,0 +1,106 @@
+"""Tests for version selection, BM25, and the Recall / McNemar arithmetic.
+
+BGE-M3 is not tested here (2 GB model); scripts/check_bge_m3.py covers it.
+"""
+
+import sys
+import unittest
+from datetime import date
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+import evaluate as E  # noqa: E402
+import retrieval as R  # noqa: E402
+import versions as V  # noqa: E402
+
+TODAY = date(2026, 11, 16)
+
+
+class ApplicablePO(unittest.TestCase):
+    def doc(self, *args, as_of=TODAY):
+        return V.get_applicable_po(*args, as_of=as_of).doc_id
+
+    def test_no_enrollment_date_means_the_po_in_force(self):
+        self.assertEqual(self.doc(None), V.PO_2024)
+        self.assertEqual(self.doc(None, as_of=date(2023, 5, 1)), V.PO_2017)
+
+    def test_enrolled_from_winter_2024_gets_new_po(self):
+        self.assertEqual(self.doc("2024-10"), V.PO_2024)
+        self.assertEqual(self.doc("2025-10-15"), V.PO_2024)
+
+    def test_enrolled_earlier_keeps_old_po_unless_switched(self):
+        self.assertEqual(self.doc("2023-10", False), V.PO_2017)
+        self.assertEqual(self.doc("2023-10", None), V.PO_2017)
+        self.assertEqual(self.doc("2022-10", True), V.PO_2024)
+
+    def test_old_po_ends_after_march_2028(self):
+        self.assertEqual(self.doc("2023-10", False, as_of=date(2028, 3, 31)), V.PO_2017)
+        self.assertEqual(self.doc("2023-10", False, as_of=date(2028, 4, 1)), V.PO_2024)
+
+    def test_reason_cites_section_30(self):
+        self.assertIn("§ 30", V.get_applicable_po("2023-10", False, as_of=TODAY).citation)
+
+
+class VersionFilter(unittest.TestCase):
+    def c(self, doc, paragraph):
+        return {"doc_id": doc, "paragraph": paragraph}
+
+    def test_drops_the_other_cl_version_only(self):
+        self.assertFalse(V.chunk_allowed(self.c(V.PO_2017, "§5"), V.PO_2024))
+        self.assertTrue(V.chunk_allowed(self.c(V.PO_2024, "§5"), V.PO_2024))
+        self.assertTrue(V.chunk_allowed(self.c("po_bsc_cl_2025", "§5"), V.PO_2024))
+        self.assertTrue(V.chunk_allowed(self.c("guide_how_to_master_cl_2020", "4.3"), V.PO_2017))
+
+    def test_transition_rules_stay_for_old_po_students(self):
+        self.assertTrue(V.chunk_allowed(self.c(V.PO_2024, "§30"), V.PO_2017))
+        self.assertFalse(V.chunk_allowed(self.c(V.PO_2024, "§5"), V.PO_2017))
+
+
+class BM25Ranking(unittest.TestCase):
+    CHUNKS = [
+        {"chunk_id": "a", "paragraph_title": "Wiederholung", "text": "Prüfungen können einmal wiederholt werden."},
+        {"chunk_id": "b", "paragraph_title": "Regelstudienzeit", "text": "Die Regelstudienzeit beträgt vier Semester."},
+        {"chunk_id": "c", "paragraph_title": None, "text": "Die Masterarbeit umfasst 30 ECTS-Credits."},
+    ]
+
+    def setUp(self):
+        self.bm25 = R.BM25(self.CHUNKS)
+
+    def test_matching_chunk_ranks_first(self):
+        self.assertEqual(self.bm25.search("Regelstudienzeit Semester", k=1)[0][0], "b")
+        self.assertEqual(self.bm25.search("30 ECTS", k=1)[0][0], "c")
+
+    def test_no_shared_tokens_scores_zero(self):
+        self.assertTrue(all(s == 0 for _, s in self.bm25.search("挂科了能补考几次", k=3)))
+
+    def test_allowed_restricts_the_ranking(self):
+        top = self.bm25.search("Regelstudienzeit", k=3, allowed={"a", "c"})
+        self.assertEqual({cid for cid, _ in top}, {"a", "c"})
+
+
+class RecallAndMcNemar(unittest.TestCase):
+    def test_any_and_all(self):
+        self.assertTrue(E.is_hit(["x", "g1"], ["g1", "g2"], "any"))
+        self.assertFalse(E.is_hit(["x", "g1"], ["g1", "g2"], "all"))
+        self.assertTrue(E.is_hit(["g2", "g1"], ["g1", "g2"], "all"))
+
+    def test_mcnemar_exact(self):
+        self.assertEqual(E.mcnemar_exact(0, 0), 1.0)
+        self.assertAlmostEqual(E.mcnemar_exact(0, 6), 2 / 64)
+        self.assertEqual(E.mcnemar_exact(3, 3), 1.0)
+
+    def test_refusals_are_not_scored(self):
+        class Fixed:
+            def search(self, query, k, allowed=None):
+                return [("g", 1.0)]
+        qs = [{"qid": "q1", "lang": "zh", "source": "synthetic", "type": "single", "text": "?",
+               "enrollment_date": None, "switched_to_new_po": None, "gold_chunk_ids": ["g"], "gold_match": "any"},
+              {"qid": "q2", "lang": "zh", "source": "synthetic", "type": "refusal", "text": "?",
+               "enrollment_date": None, "switched_to_new_po": None, "gold_chunk_ids": [], "gold_match": "any"}]
+        rows = E.run(qs, Fixed(), [], k=5, version_filter=False, as_of=TODAY)
+        self.assertEqual([(r["qid"], r["hit"]) for r in rows], [("q1", True)])
+
+
+if __name__ == "__main__":
+    unittest.main()
