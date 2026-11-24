@@ -1,7 +1,8 @@
 """Retrieval evaluation: Recall@k per question language, source and type.
 
     python src/evaluate.py run data/eval/examples.jsonl --retriever bm25
-    python src/evaluate.py run data/eval/questions_v1.jsonl --retriever bge_m3
+    python src/evaluate.py run data/eval/examples.jsonl --retriever bm25 --query glossary
+    python src/evaluate.py run data/eval/examples.jsonl --retriever rrf --query glossary
     python src/evaluate.py compare results/A.jsonl results/B.jsonl     # McNemar per language
 
 A question is a hit if its gold chunks are in the top k: any of them for
@@ -13,8 +14,18 @@ not apply to the student is removed before ranking (src/versions.py).
 
 Gold labels must be fixed before anyone looks at retrieval output, so `run`
 refuses a file that still contains unreviewed drafts (notes "not yet reviewed")
-unless --allow-drafts is given. Per-question results go to results/*.jsonl and
+unless --allow-drafts is given. Reported numbers are on the test split: the
+dev questions in data/eval/dev_split.json (drawn once, before any result was
+seen) are left out unless --split dev or all is given; examples.jsonl has no
+split. Per-question results go to results/*.jsonl and
 are what `compare` reads.
+
+--query picks the text the lexical side searches with:
+  original  the question as asked (zh / en / de)
+  plain     its German translation        (src/translate.py, cached)
+  glossary  its glossary-aware translation (src/translate.py, cached)
+With --retriever rrf, BM25 searches with the --query text and BGE-M3 with the
+original question (it is multilingual), and the two rankings are fused (RRF).
 """
 
 from __future__ import annotations
@@ -27,11 +38,20 @@ from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
-from retrieval import RETRIEVERS, load_chunks
+from eval_questions import default_question_files, is_private
+from retrieval import RETRIEVERS, BM25, BgeM3, load_chunks, rrf
 from versions import chunk_allowed, get_applicable_po
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "results"
+DEV_SPLIT = ROOT / "data" / "eval" / "dev_split.json"
+
+
+def select_split(questions: list[dict], split: str, dev_qids: set[str]) -> list[dict]:
+    if split == "all" or not dev_qids:
+        return questions
+    keep_dev = split == "dev"
+    return [q for q in questions if (q["qid"] in dev_qids) == keep_dev]
 DRAFT_MARK = "not yet reviewed"
 
 
@@ -50,17 +70,40 @@ def allowed_ids(q: dict, chunks: list[dict], as_of: date) -> set[str]:
     return {c["chunk_id"] for c in chunks if chunk_allowed(c, po)}
 
 
+QUERIES = ("original", "plain", "glossary")
+RRF_DEPTH = 50  # how deep each ranking goes into the fusion
+
+
+class Fused:
+    """BM25 on the (translated) query + BGE-M3 on the original question, fused with RRF."""
+
+    def __init__(self, bm25, dense):
+        self.bm25, self.dense = bm25, dense
+
+    def search(self, query: str, k: int = 5, allowed=None, original: str | None = None):
+        lex = [cid for cid, _ in self.bm25.search(query, k=RRF_DEPTH, allowed=allowed)]
+        den = [cid for cid, _ in self.dense.search(original or query, k=RRF_DEPTH, allowed=allowed)]
+        return rrf([lex, den])[:k]
+
+
 def run(questions: list[dict], retriever, chunks: list[dict], k: int,
-        version_filter: bool, as_of: date) -> list[dict]:
+        version_filter: bool, as_of: date, queries: dict | None = None) -> list[dict]:
+    """queries: {(qid, lang): text} to search with instead of the question text."""
     rows = []
     for q in questions:
         if q["type"] == "refusal":
             continue
         allowed = allowed_ids(q, chunks, as_of) if version_filter else None
-        top = retriever.search(q["text"], k=k, allowed=allowed)
+        query = queries[(q["qid"], q["lang"])] if queries else q["text"]
+        if isinstance(retriever, Fused):
+            top = retriever.search(query, k=k, allowed=allowed, original=q["text"])
+        else:
+            top = retriever.search(query, k=k, allowed=allowed)
         top_ids = [cid for cid, _ in top]
         rows.append({"qid": q["qid"], "lang": q["lang"], "source": q["source"], "type": q["type"],
                      "hit": is_hit(top_ids, q["gold_chunk_ids"], q["gold_match"]),
+                     # private (WhatsApp) question text never goes into results/
+                     "query": None if is_private(q) else query,
                      "gold": q["gold_chunk_ids"], "top": top_ids})
     return rows
 
@@ -106,12 +149,16 @@ def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
-    r.add_argument("questions", type=Path)
-    r.add_argument("--retriever", choices=sorted(RETRIEVERS), default="bm25")
+    r.add_argument("questions", type=Path, nargs="*",
+                   help="question files (default: public file + private WhatsApp file if present)")
+    r.add_argument("--retriever", choices=sorted(RETRIEVERS) + ["rrf"], default="bm25")
+    r.add_argument("--query", choices=QUERIES, default="original")
     r.add_argument("--k", type=int, default=5)
     r.add_argument("--no-version-filter", action="store_true")
     r.add_argument("--as-of", default=None, help="date for the version rules (default today)")
     r.add_argument("--allow-drafts", action="store_true")
+    r.add_argument("--split", choices=["test", "dev", "all"], default="test",
+                   help="test = everything except data/eval/dev_split.json (default)")
     r.add_argument("--out", type=Path, default=None)
     c = sub.add_parser("compare")
     c.add_argument("a", type=Path)
@@ -122,7 +169,10 @@ def main(argv: list[str]) -> int:
         print(compare(load_questions(args.a), load_questions(args.b)))
         return 0
 
-    questions = load_questions(args.questions)
+    paths = args.questions or default_question_files()
+    questions = [q for p in paths for q in load_questions(p)]
+    dev_qids = set(json.loads(DEV_SPLIT.read_text(encoding="utf-8"))["dev"]) if DEV_SPLIT.exists() else set()
+    questions = select_split(questions, args.split, dev_qids)
     drafts = sum(DRAFT_MARK in (q.get("notes") or "") for q in questions)
     if drafts and not args.allow_drafts:
         print(f"{drafts} question(s) are unreviewed drafts. Freeze the gold labels first "
@@ -131,10 +181,22 @@ def main(argv: list[str]) -> int:
 
     as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
     chunks = load_chunks()
-    retriever = RETRIEVERS[args.retriever](chunks)
-    rows = run(questions, retriever, chunks, args.k, not args.no_version_filter, as_of)
+    queries = None
+    if args.query != "original":
+        from llm import load_env
+        from translate import load_translations
+        queries = load_translations(load_env().get("AZURE_OPENAI_DEPLOYMENT", "?"), args.query, questions)
+    if args.retriever == "rrf":
+        retriever = Fused(BM25(chunks), BgeM3(chunks))
+    else:
+        retriever = RETRIEVERS[args.retriever](chunks)
+    rows = run(questions, retriever, chunks, args.k, not args.no_version_filter, as_of, queries)
 
-    tag = f"{args.questions.stem}_{args.retriever}_k{args.k}" + ("_nofilter" if args.no_version_filter else "")
+    stem = paths[0].stem + ("+private" if any(is_private(q) for q in questions) else "")
+    if dev_qids and paths[0].name != "examples.jsonl":
+        stem += f"_{args.split}"
+    tag = (f"{stem}_{args.retriever}_{args.query}_k{args.k}"
+           + ("_nofilter" if args.no_version_filter else ""))
     out = args.out or RESULTS / f"{tag}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", encoding="utf-8") as f:

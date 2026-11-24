@@ -33,8 +33,8 @@ t31,triftige Gründe,valid reasons,good cause,正当理由,,§ 17 Abs. 2,false
 t32,ärztliches Attest,medical certificate,sick note,医生证明,病假条,§ 17 Abs. 2,false
 t33,Täuschung,deception,cheating,作弊,,§ 17,false
 t34,Ordnungsverstoß,breach of regulations,,违反考场秩序,,§ 17,false
-t35,nicht ausreichend (5.0),insufficient,fail,不及格（5.0）,挂科,§ 16; § 17 Abs. 1,false
-t36,nicht bestanden,,failed,未通过,挂了,§ 18,false
+t35,nicht ausreichend (5.0),insufficient,,不及格（5.0）,,§ 16; § 17 Abs. 1,false
+t36,nicht bestanden,,failed; fail,未通过,挂了; 挂科,§ 18,false
 t37,endgültig nicht bestanden,,failed for good,最终未通过,彻底挂了,§ 18 Abs. 4,false
 t38,Prüfungsanspruch,right to admission to examination,,考试资格,,§ 5 Abs. 5; § 6 Abs. 1,false
 t39,Anrechnung,recognition,credit transfer,学分认定,转学分,§ 20,false

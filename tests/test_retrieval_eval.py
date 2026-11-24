@@ -102,5 +102,62 @@ class RecallAndMcNemar(unittest.TestCase):
         self.assertEqual([(r["qid"], r["hit"]) for r in rows], [("q1", True)])
 
 
+class PrivateQuestions(unittest.TestCase):
+    """WhatsApp questions stay in data/local/ and never reach results/."""
+
+    def q(self, qid, source):
+        return {"qid": qid, "lang": "en", "text": f"question {qid}", "type": "single",
+                "enrollment_date": None, "switched_to_new_po": None, "gold_chunk_ids": ["g"],
+                "gold_match": "any", "source": source}
+
+    def test_results_keep_no_private_text(self):
+        class Fixed:
+            def search(self, query, k, allowed=None):
+                return [("g", 1.0)]
+        rows = E.run([self.q("q1", "synthetic"), self.q("q2", "whatsapp_group")], Fixed(), [],
+                     k=5, version_filter=False, as_of=TODAY)
+        self.assertEqual([r["query"] for r in rows], ["question q1", None])
+
+    def test_private_question_in_public_file_is_an_error(self):
+        import json
+        import tempfile
+        import eval_questions as Q
+        public_dir = Path(tempfile.mkdtemp())          # outside data/local
+        local_dir = Q.LOCAL / "tmp_unittest"
+        local_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            pub, loc = public_dir / "pub.jsonl", local_dir / "priv.jsonl"
+            pub.write_text(json.dumps(self.q("q1", "whatsapp_group")) + "\n", encoding="utf-8")
+            loc.write_text(json.dumps(self.q("q1", "whatsapp_group")) + "\n", encoding="utf-8")
+            _, problems = Q.validate_files([pub, loc], {"g"})
+            self.assertTrue(any("public file" in p for p in problems))
+            self.assertTrue(any("appears in both" in p for p in problems))
+            _, problems = Q.validate_files([loc], {"g"})
+            self.assertEqual(problems, [])
+        finally:
+            for f in (public_dir / "pub.jsonl", local_dir / "priv.jsonl"):
+                f.unlink(missing_ok=True)
+            local_dir.rmdir()
+            public_dir.rmdir()
+
+
+class DevSplit(unittest.TestCase):
+    QS = [{"qid": q} for q in ("q1", "q2", "q3")]
+
+    def test_test_split_leaves_out_dev_questions(self):
+        self.assertEqual([q["qid"] for q in E.select_split(self.QS, "test", {"q2"})], ["q1", "q3"])
+        self.assertEqual([q["qid"] for q in E.select_split(self.QS, "dev", {"q2"})], ["q2"])
+        self.assertEqual(len(E.select_split(self.QS, "all", {"q2"})), 3)
+
+    def test_draw_is_stratified_and_repeatable(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+        import make_dev_split as D
+        qs = [{"qid": f"a{i}", "type": "single", "source": "synthetic"} for i in range(20)] + \
+             [{"qid": f"b{i}", "type": "refusal", "source": "synthetic"} for i in range(5)]
+        first, second = D.draw(qs, seed=1, size=5), D.draw(qs, seed=1, size=5)
+        self.assertEqual(first, second)
+        self.assertEqual((sum(q.startswith("a") for q in first), sum(q.startswith("b") for q in first)), (4, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

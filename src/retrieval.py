@@ -117,3 +117,17 @@ class BgeM3:
 
 
 RETRIEVERS = {"bm25": BM25, "bge_m3": BgeM3}
+
+
+def rrf(rankings: list[list[str]], k: int = 60) -> list[tuple[str, float]]:
+    """Reciprocal Rank Fusion: score(d) = sum over rankings of 1 / (k + rank of d).
+
+    Only ranks are used, never raw scores, so BM25 and cosine scores need no
+    normalisation. k = 60 is the value from the original paper (Cormack et al.
+    2009), not tuned here.
+    """
+    scores: dict[str, float] = {}
+    for ranking in rankings:
+        for rank, cid in enumerate(ranking, start=1):
+            scores[cid] = scores.get(cid, 0.0) + 1.0 / (k + rank)
+    return sorted(scores.items(), key=lambda x: -x[1])

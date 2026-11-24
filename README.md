@@ -56,12 +56,20 @@ Each question exists in zh / en / de (same `qid`), has gold chunk IDs, a
 `enrollment_date` for version-dependent questions, and a `source`
 (`synthetic` = drafted by Claude and reviewed by hand, or `whatsapp_group` = asked
 by students in the program's WhatsApp group, anonymised) that is reported
-separately in every result. The raw chat export stays local and is never committed.
+separately in every result.
+
+**The WhatsApp questions are not published.** They come from private group chats,
+so they live in `data/local/eval/` (gitignored) together with their translations;
+this repo contains only the synthetic questions, and results report the WhatsApp
+subset as aggregate numbers only (per-question result files carry no question
+text for them). The validator refuses a WhatsApp question in a public file.
 
 ```bash
 python src/eval_questions.py find Wahlmodul gewechselt         # look up gold chunk ids
-python src/eval_questions.py validate data/eval/questions_v0.jsonl
-python src/eval_questions.py overlap data/eval/questions_v0.jsonl   # words shared with the gold text
+python src/eval_questions.py validate          # public file + private file if present
+python src/eval_questions.py overlap           # words shared with the gold text
+python scripts/review_sheet.py export        # review in Excel/Numbers: one row per question, gold text shown
+python scripts/review_sheet.py import --dry-run && python scripts/review_sheet.py import
 ```
 
 The German questions are colloquial paraphrases, not translations: statute terms
@@ -82,6 +90,10 @@ python versions.py 2023-10                                   # which PO applies 
 python evaluate.py run ../data/eval/examples.jsonl --retriever bm25
 python evaluate.py run ../data/eval/examples.jsonl --retriever bge_m3
 python evaluate.py compare ../results/A.jsonl ../results/B.jsonl   # exact McNemar per language
+
+python translate.py ../data/eval/examples.jsonl --variant glossary   # zh/en -> de, cached
+python evaluate.py run ../data/eval/examples.jsonl --retriever bm25 --query glossary
+python evaluate.py run ../data/eval/examples.jsonl --retriever rrf --query glossary
 ```
 
 - **Version filter first** ([`src/versions.py`](src/versions.py)): rule-based
@@ -98,6 +110,15 @@ python evaluate.py compare ../results/A.jsonl ../results/B.jsonl   # exact McNem
 - **Metric** ([`src/evaluate.py`](src/evaluate.py)): Recall@5, gold_match any/all,
   broken down by question language, source and type; refusals are excluded.
   Per-question hits go to `results/` for McNemar tests.
+- **Translate, then BM25** ([`src/translate.py`](src/translate.py)): questions are
+  translated into German by an LLM (Azure OpenAI `gpt-5.4-mini`, reasoning effort
+  low, via [`src/llm.py`](src/llm.py), which logs tokens and cost per run). Two
+  variants: `plain`, and `glossary`, where the glossary entries found in the question
+  (选修课 → Wahlmodul) are given to the model so it uses the statute's term.
+  Translations are cached in `data/translations/` and committed, so results can be
+  reproduced without the API. Credentials go in `.env` (see `.env.example`).
+- **RRF**: BM25 on the translated question and BGE-M3 on the original question,
+  fused by Reciprocal Rank Fusion (k = 60, not tuned).
 - **Gold before results:** `run` refuses a question file that still contains
   unreviewed drafts. Until the set is frozen, only the five examples are run.
 

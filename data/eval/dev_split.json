@@ -1,0 +1,29 @@
+{
+  "seed": 20261124,
+  "size": 12,
+  "method": "stratified by type and source, largest-remainder allocation",
+  "dev": [
+    "q009",
+    "q011",
+    "q030",
+    "q032",
+    "q039",
+    "q044",
+    "q052",
+    "q059",
+    "q068",
+    "q076",
+    "q088",
+    "q098"
+  ],
+  "per_stratum": {
+    "multi_step/synthetic": 2,
+    "multi_step/whatsapp_group": 1,
+    "refusal/synthetic": 1,
+    "refusal/whatsapp_group": 0,
+    "single/synthetic": 4,
+    "single/whatsapp_group": 2,
+    "source_conflict/synthetic": 1,
+    "version/synthetic": 1
+  }
+}

@@ -20,10 +20,16 @@ Rules (plan, "W1 开工前先定的三条规则"):
     by students in the program's WhatsApp group, anonymised) — reported separately.
     source_ref says where a synthetic question came from (e.g. "guide 4.3").
 
-Usage:
-    python src/eval_questions.py validate data/eval/questions_v0.jsonl
+Privacy: questions from the WhatsApp groups never go into the public repo. They
+live in data/local/eval/questions_whatsapp_v1.jsonl (gitignored); only aggregate
+numbers about them are published. A whatsapp_group question in a file outside
+data/local/ is a validation error. qids are unique across both files.
+
+Usage (no file = the public file plus the private one if it exists):
+    python src/eval_questions.py validate
+    python src/eval_questions.py validate data/eval/questions_v1.jsonl
     python src/eval_questions.py find Wiederholung zweite         # look up gold chunk ids
-    python src/eval_questions.py overlap data/eval/questions_v0.jsonl  # question↔gold word overlap
+    python src/eval_questions.py overlap                           # question↔gold word overlap
 """
 
 from __future__ import annotations
@@ -36,6 +42,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PROCESSED = ROOT / "data" / "processed"
+LOCAL = ROOT / "data" / "local"
+PUBLIC_QUESTIONS = ROOT / "data" / "eval" / "questions_v1.jsonl"
+PRIVATE_QUESTIONS = LOCAL / "eval" / "questions_whatsapp_v1.jsonl"
+PRIVATE_SOURCES = {"whatsapp_group"}
 CORPUS_FILES = ("po_chunks.jsonl", "procedure_chunks.jsonl", "guide_chunks.jsonl")
 
 LANGS = {"zh", "en", "de"}
@@ -128,6 +138,42 @@ def validate_file(path: Path, chunk_ids: set[str]) -> tuple[list[dict], list[str
     return questions, problems
 
 
+def is_private(q: dict) -> bool:
+    return q.get("source") in PRIVATE_SOURCES
+
+
+def default_question_files() -> list[Path]:
+    return [PUBLIC_QUESTIONS] + ([PRIVATE_QUESTIONS] if PRIVATE_QUESTIONS.exists() else [])
+
+
+def _is_local(path: Path) -> bool:
+    try:
+        path.resolve().relative_to(LOCAL.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def validate_files(paths: list[Path], chunk_ids: set[str]) -> tuple[list[dict], list[str]]:
+    """validate_file for each path, plus: qids unique across files, private
+    questions only in files under data/local/."""
+    questions, problems, owner = [], [], {}
+    for path in paths:
+        qs, probs = validate_file(path, chunk_ids)
+        problems += [f"{path.name}: {p}" for p in probs]
+        local = _is_local(path)
+        for q in qs:
+            if is_private(q) and not local:
+                problems.append(f"{path.name}: {q.get('qid')}/{q.get('lang')} is a {q['source']} question "
+                                f"in a public file; move it to {PRIVATE_QUESTIONS.relative_to(ROOT)}")
+        for qid in {q.get("qid") for q in qs}:
+            if qid in owner and owner[qid] != path:
+                problems.append(f"{qid} appears in both {owner[qid].name} and {path.name}")
+            owner.setdefault(qid, path)
+        questions += qs
+    return questions, problems
+
+
 def summary(questions: list[dict]) -> str:
     qids = {q["qid"] for q in questions}
     langs = Counter(q["lang"] for q in questions)
@@ -205,7 +251,7 @@ def overlap_report(questions: list[dict], chunks: dict[str, dict]) -> str:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 2 or argv[0] not in ("validate", "find", "overlap"):
+    if not argv or argv[0] not in ("validate", "find", "overlap") or (argv[0] == "find" and len(argv) < 2):
         print(__doc__)
         return 2
     chunks = load_corpus()
@@ -217,7 +263,8 @@ def main(argv: list[str]) -> int:
             snippet = re.sub(r"\s+", " ", c["text"])[:160]
             print(f"{c['chunk_id']}\n    {c['citation']}\n    {snippet}\n")
         return 0
-    questions, problems = validate_file(Path(argv[1]), set(chunks))
+    paths = [Path(a) for a in argv[1:]] or default_question_files()
+    questions, problems = validate_files(paths, set(chunks))
     if argv[0] == "overlap":
         print(overlap_report(questions, chunks))
         return 0
