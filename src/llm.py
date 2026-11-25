@@ -66,7 +66,7 @@ class LLM:
     max_retries: int = 5
 
     @classmethod
-    def from_env(cls) -> "LLM":
+    def from_env(cls) -> LLM:
         from openai import OpenAI
 
         env = load_env()

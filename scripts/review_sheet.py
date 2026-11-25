@@ -15,6 +15,7 @@ group answered. Fill in `status` per row:
     (empty)   not reviewed yet: the row is left untouched
 
 Editable columns: zh, en, de, gold_chunk_ids (one per line), gold_match,
+support_chunk_ids (one per line: other corpus text the answer cites),
 expected_answer, status, comment. Everything else is for reading only.
 
 The CSV is UTF-8 with BOM so that Excel and Numbers show Chinese and German
@@ -47,6 +48,7 @@ DRAFT_MARK = "not yet reviewed"
 STATUSES = {"", "ok", "changed", "drop"}
 COLUMNS = ["qid", "type", "source", "source_ref", "enrollment_date", "switched_to_new_po",
            "zh", "en", "de", "gold_chunk_ids", "gold_match", "gold_text",
+           "support_chunk_ids", "support_text",
            "expected_answer", "chat_answer", "status", "comment"]
 # Whole Absätze: a cut-off hid the LBP and resit exceptions at the end of § 17 Abs. 1.
 # Only the long Anlage tables are shortened.
@@ -104,6 +106,8 @@ def to_sheet_rows(rows: list[dict], corpus: dict[str, dict]) -> list[dict]:
             **{lang: versions[lang]["text"] if lang in versions else "" for lang in LANGS},
             "gold_chunk_ids": "\n".join(o["gold_chunk_ids"]), "gold_match": o["gold_match"],
             "gold_text": gold_text(o["gold_chunk_ids"], corpus),
+            "support_chunk_ids": "\n".join(o.get("support_chunk_ids", [])),
+            "support_text": gold_text(o.get("support_chunk_ids", []), corpus),
             "expected_answer": o.get("expected_answer", ""), "chat_answer": chat_answer(o.get("notes", "")),
             # already reviewed questions come back as "ok" so a re-export shows progress
             "status": "" if any(DRAFT_MARK in (v.get("notes") or "") for v in versions.values()) else "ok",
@@ -148,12 +152,17 @@ def apply_review(rows: list[dict], sheet: list[dict], today: str) -> tuple[list[
             if (s.get(lang) or "").strip():
                 new["text"] = s[lang].strip()
             new["gold_chunk_ids"] = gold
+            support = [g.strip() for g in (s.get("support_chunk_ids") or "").replace(",", "\n").splitlines()
+                       if g.strip()]
+            if support or r.get("support_chunk_ids"):
+                new["support_chunk_ids"] = support
             new["gold_match"] = (s.get("gold_match") or r["gold_match"]).strip()
             new["expected_answer"] = (s.get("expected_answer") or "").strip()
-            fields = ("text", "gold_chunk_ids", "gold_match", "expected_answer")
-            if any(new[k] != r.get(k) for k in fields):
-                report["edited"].append(f"{qid}/{lang}: " + ", ".join(k for k in fields if new[k] != r.get(k)))
-            new["notes"] = mark_reviewed(r.get("notes", ""), today, comment if lang == original(by_qid[qid])["lang"] else "")
+            fields = ("text", "gold_chunk_ids", "gold_match", "expected_answer", "support_chunk_ids")
+            if any(new.get(k) != r.get(k) for k in fields):
+                report["edited"].append(f"{qid}/{lang}: " + ", ".join(k for k in fields if new.get(k) != r.get(k)))
+            own_comment = comment if lang == original(by_qid[qid])["lang"] else ""
+            new["notes"] = mark_reviewed(r.get("notes", ""), today, own_comment)
             by_qid[qid][lang] = new
     out = [by_qid[qid][lang] for qid in by_qid for lang in LANGS if lang in by_qid[qid]]
     return out, report

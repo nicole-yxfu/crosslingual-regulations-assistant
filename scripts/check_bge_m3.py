@@ -29,7 +29,8 @@ PASSAGES = [
     # § 4 Abs. 1
     "Die Regelstudienzeit beträgt vier Semester. Sie umfasst die Modulprüfungen einschließlich der Masterarbeit.",
     # § 20 Abs. 1
-    "Für die Anrechnung von Studien- und Prüfungsleistungen ist die dem Prüfungsausschuss vorsitzende Person zuständig.",
+    "Für die Anrechnung von Studien- und Prüfungsleistungen ist die dem Prüfungsausschuss "
+    "vorsitzende Person zuständig.",
 ]
 
 

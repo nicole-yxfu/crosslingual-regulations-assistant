@@ -47,7 +47,7 @@ which keeps in-text references like "§ 10 Abs. 5 entsprechend." from being spli
 on. The guide is split by its numbered sections, accepted only in table-of-contents
 order; the exam-office page by its accordion panels.
 
-## Evaluation set (in progress)
+## Evaluation set v1 (frozen 2026-11-24)
 
 Format, rules and validator: [`src/eval_questions.py`](src/eval_questions.py);
 five annotated examples in [`data/eval/examples.jsonl`](data/eval/examples.jsonl).
@@ -81,6 +81,31 @@ Glossary: [`data/glossary.csv`](data/glossary.csv) — 55 de / en / zh terms. Th
 `en_official` column is copied from the university's English translation (a test
 checks every entry really occurs there); `en_student` / `zh_student` hold the words
 students actually use ("drop a failed module", "挂科").
+
+### Data card
+
+| | |
+|---|---|
+| Size | 104 questions × zh / en / de = 312 rows; 12 dev questions (tuning only), 92 test |
+| Types | single 47 · multi_step 23 · version 14 · refusal 14 · source_conflict 6 |
+| Sources | 78 synthetic (public, `data/eval/questions_v1.jsonl`) · 26 from the program's WhatsApp groups (private, aggregate numbers only) |
+| Review | LLM-drafted; reviewed in batches by four other LLMs; final check by the drafting model against the full PO / guide / exam-office text; the author decided disputed cases. Human spot-check: the author (German B1) checked the gold of 10 random test questions (seed 20261125, every type) via DeepL translations, assisted by Claude: no errors; the same 10 German questions passed DeepL Write with no grammar errors |
+| German questions | colloquial, no statute terms (named distinctions and course names excepted); checked sentence by sentence against zh/en for meaning (13 wording fixes); question↔gold word overlap 0.104 (en 0.143) |
+
+Conventions the numbers depend on:
+
+- **No enrollment date → PO 2024.** An enrollment date with `switched_to_new_po` unset counts as *not switched*.
+- **Version questions**: § 30 is applied by the rule-based version filter, so their gold is the content Absatz of the applicable version, not § 30 itself.
+- **gold_match**: `all` only when every gold chunk is needed for an essential part of the question (multi-step); `any` when each one answers it. A mix ("A and (B or C)") cannot be expressed and is avoided.
+- **Evaluation date** is fixed at 2026-11-24 (`EVAL_AS_OF`): after 2028-03-31 the version answers change.
+- **Dev split** (`data/eval/dev_split.json`): whole clusters of questions that share a gold chunk go to dev or test, so dev and test share no evidence. Redrawn once on 2026-11-24 before any result existed (the first draw was ungrouped).
+- **gold vs. support**: `gold_chunk_ids` is what retrieval must find. `support_chunk_ids` lists the other corpus text the expected_answer cites (§ 30 for version questions, PO 2017 or the guide for source conflicts, exceptions such as § 17 Abs. 4); it is not scored for retrieval, it makes every claim traceable, and in the answer evaluation (W4) a citation counts as correct if it is in gold or support. **chat_answer** is the group's real answer, kept as is and never scored.
+- **Vocabulary gap on purpose**: some questions use words the corpus never contains, e.g. q079 asks about "FÜSQ" in all three languages, while the corpus only says "Schlüsselqualifikation" (and "fachübergreifende Schlüsselqualifikationen" on the exam-office page and in a distractor PO).
+- **The student guide is local-only.** Official numbers are computed with it in the corpus (it is a distractor and the gold of one question, q028); a public clone without it gets slightly different numbers.
+
+Dev-split side effects (accepted, not redrawn a second time): both § 30 transition questions (q050, q051) fell into dev, so the test set has no question about the transition rules themselves (version questions still test their effect); the only dev refusal is a WhatsApp question, so the public synthetic subset has no refusal in dev.
+
+Known gaps: gold chunks are concentrated (withdrawal and elective rules dominate), so results are also reported per distinct gold chunk; few questions on § 12, § 15, § 16 Abs. 3, § 21 or final failure; refusals are mostly out-of-domain (hard in-domain refusals and distractor-PO traps are planned for the answer evaluation in W4); expected answers are in Chinese for synthetic and English for WhatsApp questions.
 
 ## Retrieval evaluation
 

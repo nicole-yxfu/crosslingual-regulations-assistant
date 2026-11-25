@@ -39,12 +39,15 @@ from datetime import date
 from pathlib import Path
 
 from eval_questions import default_question_files, is_private
-from retrieval import RETRIEVERS, BM25, BgeM3, load_chunks, rrf
+from retrieval import BM25, RETRIEVERS, BgeM3, load_chunks, rrf
 from versions import chunk_allowed, get_applicable_po
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "results"
 DEV_SPLIT = ROOT / "data" / "eval" / "dev_split.json"
+# The version rules (PO 2017 applies until 2028-03-31) depend on the date, so the
+# evaluation runs "as of" a fixed day: the day the set was frozen. Override with --as-of.
+EVAL_AS_OF = date(2026, 11, 24)
 
 
 def select_split(questions: list[dict], split: str, dev_qids: set[str]) -> list[dict]:
@@ -155,7 +158,7 @@ def main(argv: list[str]) -> int:
     r.add_argument("--query", choices=QUERIES, default="original")
     r.add_argument("--k", type=int, default=5)
     r.add_argument("--no-version-filter", action="store_true")
-    r.add_argument("--as-of", default=None, help="date for the version rules (default today)")
+    r.add_argument("--as-of", default=None, help="date for the version rules (default EVAL_AS_OF, the freeze date)")
     r.add_argument("--allow-drafts", action="store_true")
     r.add_argument("--split", choices=["test", "dev", "all"], default="test",
                    help="test = everything except data/eval/dev_split.json (default)")
@@ -179,7 +182,7 @@ def main(argv: list[str]) -> int:
               f"(or pass --allow-drafts to test the pipeline only).", file=sys.stderr)
         return 1
 
-    as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
+    as_of = date.fromisoformat(args.as_of) if args.as_of else EVAL_AS_OF
     chunks = load_chunks()
     queries = None
     if args.query != "original":

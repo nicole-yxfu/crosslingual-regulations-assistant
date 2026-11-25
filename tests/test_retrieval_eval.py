@@ -121,6 +121,7 @@ class PrivateQuestions(unittest.TestCase):
     def test_private_question_in_public_file_is_an_error(self):
         import json
         import tempfile
+
         import eval_questions as Q
         public_dir = Path(tempfile.mkdtemp())          # outside data/local
         local_dir = Q.LOCAL / "tmp_unittest"
@@ -157,6 +158,31 @@ class DevSplit(unittest.TestCase):
         first, second = D.draw(qs, seed=1, size=5), D.draw(qs, seed=1, size=5)
         self.assertEqual(first, second)
         self.assertEqual((sum(q.startswith("a") for q in first), sum(q.startswith("b") for q in first)), (4, 1))
+
+
+class GroupedDevSplit(unittest.TestCase):
+    def test_dev_and_test_share_no_gold_chunk(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+        import make_dev_split as D
+        qs = [{"qid": "a1", "type": "single", "gold_chunk_ids": ["x"]},
+              {"qid": "a2", "type": "single", "gold_chunk_ids": ["x", "y"]},
+              {"qid": "a3", "type": "single", "gold_chunk_ids": ["y"]},
+              {"qid": "b1", "type": "single", "gold_chunk_ids": ["z"]},
+              {"qid": "r1", "type": "refusal", "gold_chunk_ids": []}]
+        self.assertIn(["a1", "a2", "a3"], D.clusters(qs))
+        for seed in range(20):
+            dev = set(D.draw_grouped(qs, seed=seed, size=3))
+            dev_gold = {g for q in qs if q["qid"] in dev for g in q["gold_chunk_ids"]}
+            test_gold = {g for q in qs if q["qid"] not in dev for g in q["gold_chunk_ids"]}
+            self.assertFalse(dev_gold & test_gold)
+
+
+class GoldSetMacro(unittest.TestCase):
+    def test_repeated_gold_counts_once(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+        import run_baselines as RB
+        rows = [{"gold": ["a"], "hit": True}] * 9 + [{"gold": ["b"], "hit": False}]
+        self.assertEqual(RB.gold_set_macro(rows), "0.500")
 
 
 if __name__ == "__main__":

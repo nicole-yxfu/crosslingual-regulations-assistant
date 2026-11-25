@@ -1,0 +1,45 @@
+# Runs on every push: lint, build the corpus from the official PDFs, validate
+# the public evaluation set, and run the unit tests.
+# No API keys and no 2 GB model: the LLM client and BGE-M3 are imported lazily
+# and their tests use fakes. The student guide is local-only, so its tests skip.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install (no torch / sentence-transformers needed here)
+        run: pip install pypdf==6.14.2 numpy==2.2.6 ruff==0.8.6
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Cache the downloaded regulations
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/raw/*.pdf
+            data/raw/*.html
+          key: raw-${{ hashFiles('data/sources.json') }}
+
+      - name: Download and parse the corpus
+        run: |
+          python scripts/download_sources.py
+          python src/parse_po.py
+          python src/parse_extra.py
+
+      - name: Validate the public evaluation set
+        run: python src/eval_questions.py validate data/eval/questions_v1.jsonl data/eval/examples.jsonl
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v

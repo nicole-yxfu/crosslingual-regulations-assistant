@@ -29,7 +29,8 @@ class LatexText(unittest.TestCase):
 
 class GuideSections(unittest.TestCase):
     PAGES = [
-        "Contents\n1 Frequently Asked Questions 4\n1.1 Exams . . . 4\n2 Study plan 8\n2.1 Duration 8\n2.2 Credit points 8\n1",
+        "Contents\n1 Frequently Asked Questions 4\n1.1 Exams . . . 4\n2 Study plan 8\n"
+        "2.1 Duration 8\n2.2 Credit points 8\n1",
         "1 Frequently Asked Questions\n1.1 Exams\nYou may repeat once.\n2 Study plan\n2.1 Duration\n"
         "Four semesters.\n2.2 Credit points\n3 CP = 90 minutes lecture\n6 CP = 120 minutes\n4",
     ]
@@ -177,6 +178,37 @@ class Glossary(unittest.TestCase):
         missing = [r["en_official"] for r in self.rows
                    if r["en_official"] and r["en_official"].lower() not in text]
         self.assertEqual(missing, [])
+
+
+class LocalOnlyGold(unittest.TestCase):
+    def q(self, gold):
+        return {"qid": "q1", "lang": "zh", "text": "?", "type": "single", "enrollment_date": None,
+                "switched_to_new_po": None, "gold_chunk_ids": gold, "gold_match": "any", "source": "synthetic"}
+
+    def test_gold_in_an_unparsed_local_only_doc_is_not_an_error(self):
+        doc = next(iter(EQ.LOCAL_ONLY_DOCS))
+        self.assertEqual(EQ.validate_question(self.q([f"{doc}:1.3.1"]), {"po:§1"}), [])
+
+    def test_once_parsed_its_ids_are_checked(self):
+        doc = next(iter(EQ.LOCAL_ONLY_DOCS))
+        errs = EQ.validate_question(self.q([f"{doc}:9.9"]), {f"{doc}:1.3.1"})
+        self.assertTrue(any("unknown gold" in e for e in errs))
+
+
+class SupportChunks(unittest.TestCase):
+    def q(self, **kw):
+        base = {"qid": "q1", "lang": "zh", "text": "?", "type": "single", "enrollment_date": None,
+                "switched_to_new_po": None, "gold_chunk_ids": ["a:§1"], "gold_match": "any", "source": "synthetic"}
+        base.update(kw)
+        return base
+
+    def test_support_ids_are_checked_and_kept_apart_from_gold(self):
+        ids = {"a:§1", "a:§2"}
+        self.assertEqual(EQ.validate_question(self.q(support_chunk_ids=["a:§2"]), ids), [])
+        unknown = EQ.validate_question(self.q(support_chunk_ids=["a:§9"]), ids)
+        repeated = EQ.validate_question(self.q(support_chunk_ids=["a:§1"]), ids)
+        self.assertTrue(any("unknown support" in e for e in unknown))
+        self.assertTrue(any("repeat gold" in e for e in repeated))
 
 
 if __name__ == "__main__":

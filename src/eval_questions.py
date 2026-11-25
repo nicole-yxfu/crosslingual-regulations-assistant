@@ -46,6 +46,19 @@ LOCAL = ROOT / "data" / "local"
 PUBLIC_QUESTIONS = ROOT / "data" / "eval" / "questions_v1.jsonl"
 PRIVATE_QUESTIONS = LOCAL / "eval" / "questions_whatsapp_v1.jsonl"
 PRIVATE_SOURCES = {"whatsapp_group"}
+
+
+def _local_only_docs() -> set[str]:
+    """doc_ids marked local_only in data/sources.json (e.g. the student guide)."""
+    path = ROOT / "data" / "sources.json"
+    if not path.exists():
+        return set()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    docs = data["documents"] if isinstance(data, dict) else data
+    return {d["doc_id"] for d in docs if d.get("local_only")}
+
+
+LOCAL_ONLY_DOCS = _local_only_docs()
 CORPUS_FILES = ("po_chunks.jsonl", "procedure_chunks.jsonl", "guide_chunks.jsonl")
 
 LANGS = {"zh", "en", "de"}
@@ -91,7 +104,10 @@ def validate_question(q: dict, chunk_ids: set[str]) -> list[str]:
     gold = q["gold_chunk_ids"]
     if not isinstance(gold, list):
         return errs + ["gold_chunk_ids must be a list"]
-    unknown = [g for g in gold if g not in chunk_ids]
+    # A local_only document (the guide) is absent on machines without the file,
+    # e.g. in CI: its gold ids cannot be checked there, which is not an error.
+    absent = {doc for doc in LOCAL_ONLY_DOCS if not any(c.startswith(doc + ":") for c in chunk_ids)}
+    unknown = [g for g in gold if g not in chunk_ids and g.split(":", 1)[0] not in absent]
     if unknown:
         errs.append(f"unknown gold chunk ids: {unknown}")
     if q["type"] == "refusal" and gold:
@@ -100,6 +116,18 @@ def validate_question(q: dict, chunk_ids: set[str]) -> list[str]:
         errs.append("non-refusal questions need at least one gold chunk")
     if q["type"] == "multi_step" and (q["gold_match"] != "all" or len(gold) < 2):
         errs.append("multi_step questions need gold_match 'all' and >= 2 gold chunks")
+
+    # support_chunk_ids: further corpus text the expected_answer cites (e.g. § 30
+    # for a version question, PO 2017 for a source conflict). Not scored for
+    # retrieval; it makes every claim in the answer traceable.
+    support = q.get("support_chunk_ids", [])
+    if not isinstance(support, list):
+        return errs + ["support_chunk_ids must be a list"]
+    unknown = [s for s in support if s not in chunk_ids and s.split(":", 1)[0] not in absent]
+    if unknown:
+        errs.append(f"unknown support chunk ids: {unknown}")
+    if set(support) & set(gold):
+        errs.append(f"support_chunk_ids repeat gold ids: {sorted(set(support) & set(gold))}")
     if q["type"] == "version" and q["enrollment_date"] is None:
         errs.append("version questions need an enrollment_date")
     return errs
@@ -130,7 +158,7 @@ def validate_file(path: Path, chunk_ids: set[str]) -> tuple[list[dict], list[str
     by_qid: dict[str, list[dict]] = {}
     for q in questions:
         by_qid.setdefault(q.get("qid"), []).append(q)
-    shared = ("type", "enrollment_date", "switched_to_new_po", "gold_chunk_ids", "gold_match")
+    shared = ("type", "enrollment_date", "switched_to_new_po", "gold_chunk_ids", "gold_match", "support_chunk_ids")
     for qid, versions in by_qid.items():
         for k in shared:
             if len({json.dumps(v.get(k), sort_keys=True) for v in versions}) > 1:
@@ -245,7 +273,7 @@ def overlap_report(questions: list[dict], chunks: dict[str, dict]) -> str:
         by_lang.setdefault(q["lang"], []).append(ratio)
         if shared:
             lines.append(f"  {q['qid']}/{q['lang']} {ratio:.2f} {sorted(shared)}")
-    head = [f"mean question↔gold word overlap: "
+    head = ["mean question↔gold word overlap: "
             + ", ".join(f"{k} {sum(v) / len(v):.3f} (n={len(v)})" for k, v in sorted(by_lang.items()))]
     return "\n".join(head + lines)
 
