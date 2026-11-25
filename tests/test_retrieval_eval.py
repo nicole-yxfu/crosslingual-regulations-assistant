@@ -185,5 +185,86 @@ class GoldSetMacro(unittest.TestCase):
         self.assertEqual(RB.gold_set_macro(rows), "0.500")
 
 
+class ErrorAnalysis(unittest.TestCase):
+    ROLES = {"po_msc_cl_2024": "CL PO, other Absatz", "po_bsc_cl_2025": "distractor PO",
+             "guide_how_to_master_cl_2020": "guide"}
+
+    def cause(self, gold, top):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+        import error_analysis as EA
+        return EA.miss_cause({"gold": gold, "top": top}, self.ROLES)
+
+    def test_causes_first_match_wins(self):
+        g = ["po_msc_cl_2024:§17:Abs1", "po_msc_cl_2024:§17:Abs2"]
+        self.assertEqual(self.cause(g, ["po_msc_cl_2024:§17:Abs1", "po_bsc_cl_2025:§17:Abs2"]), "partial")
+        self.assertEqual(self.cause(g, ["guide_how_to_master_cl_2020:4.3", "po_bsc_cl_2025:§17:Abs2"]),
+                         "wrong program")
+        self.assertEqual(self.cause(g, ["guide_how_to_master_cl_2020:4.3", "po_msc_cl_2024:§5:Abs1"]),
+                         "guide / FAQ")
+        self.assertEqual(self.cause(g, ["po_msc_cl_2024:§5:Abs1"]), "other")
+
+
+class ProgramFilter(unittest.TestCase):
+    CHUNKS = [{"chunk_id": cid, "doc_id": cid.split(":")[0], "paragraph": cid.split(":")[1]} for cid in (
+        "po_msc_cl_2024:§5", "po_msc_cl_2017:§5", "po_bsc_cl_2025:§5", "po_msc_inf_se_2022:§5",
+        "guide_how_to_master_cl_2020:4.3", "procedure_exam_organization_en:withdrawal")]
+    Q = {"enrollment_date": None, "switched_to_new_po": None}
+
+    def test_removes_other_programs_keeps_shared_documents(self):
+        allowed = E.allowed_ids(self.Q, self.CHUNKS, TODAY, program="msc_cl")
+        self.assertEqual(allowed, {"po_msc_cl_2024:§5", "guide_how_to_master_cl_2020:4.3",
+                                   "procedure_exam_organization_en:withdrawal"})
+
+    def test_open_corpus_keeps_distractors(self):
+        allowed = E.allowed_ids(self.Q, self.CHUNKS, TODAY)
+        self.assertIn("po_bsc_cl_2025:§5", allowed)
+        self.assertNotIn("po_msc_cl_2017:§5", allowed)          # version filter still on
+        self.assertIsNone(E.allowed_ids(self.Q, self.CHUNKS, TODAY, version_filter=False))
+
+    def test_every_document_has_a_program(self):
+        programs = E.doc_programs()
+        for doc in {c["doc_id"] for c in self.CHUNKS}:
+            self.assertIn(doc, programs)
+
+
+class RerankerCache(unittest.TestCase):
+    """Score cache and NaN guard, with a fake cross-encoder (the real one is 2 GB)."""
+
+    def make(self, cache_path, outputs):
+        import numpy as np
+
+        class FakeModel:
+            calls = []
+
+            def predict(self, pairs, **kw):
+                self.calls.append(len(pairs))
+                return [outputs(q, t) for q, t in pairs]
+
+        r = object.__new__(R.Reranker)
+        r.np, r.model, r.cache_path, r.cache = np, FakeModel(), cache_path, {}
+        r.text = {"a": "alpha", "b": "beta"}
+        r.first, r.depth = type("F", (), {"search": lambda self, q, k, allowed=None: [("a", 0), ("b", 0)]})(), 20
+        return r
+
+    def test_reranks_and_reuses_cached_scores(self):
+        import tempfile
+        path = Path(tempfile.mkdtemp()) / "scores.jsonl"
+        r = self.make(path, lambda q, t: 1.0 if t == "beta" else 0.0)
+        self.assertEqual([c for c, _ in r.search("q", k=2)], ["b", "a"])
+        r.search("q", k=2)
+        self.assertEqual(r.model.calls, [2])                  # second search: all from cache
+        fresh = self.make(path, lambda q, t: float("nan"))    # reloads the cache from disk
+        fresh.cache = {}
+        import json
+        fresh.cache = {row["key"]: row["score"] for row in map(json.loads, path.open())}
+        self.assertEqual([c for c, _ in fresh.search("q", k=2)], ["b", "a"])
+        path.unlink()
+
+    def test_non_finite_scores_fail_loudly(self):
+        r = self.make(None, lambda q, t: float("nan"))
+        with self.assertRaises(RuntimeError):
+            r.search("q", k=2)
+
+
 if __name__ == "__main__":
     unittest.main()

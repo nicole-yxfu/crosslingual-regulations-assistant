@@ -92,6 +92,22 @@ class TranslationCache(unittest.TestCase):
         T.translate_questions(q, "plain", llm, {}, GLOSSARY)
         self.assertEqual(len(llm.calls), 4)  # separate empty caches: one call each
 
+    def test_load_translations_reads_the_private_cache_too(self):
+        """WhatsApp translations live in data/local/translations; loading must find them."""
+        import json
+        import tempfile
+        from unittest import mock
+        pub, loc = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        qs = [{"qid": "q1", "lang": "zh", "text": "选修课能换吗？"},
+              {"qid": "q2", "lang": "en", "text": "Can I swap an elective?"}]
+        with mock.patch.object(T, "CACHE_DIR", pub), mock.patch.object(T, "LOCAL_CACHE_DIR", loc), \
+                mock.patch.object(T, "load_glossary", return_value=GLOSSARY):
+            _, new = T.translate_questions(qs, "plain", FakeLLM(), {}, GLOSSARY)
+            for row, private in zip(new, (False, True)):
+                T.cache_path("fake", "plain", private).write_text(json.dumps(row) + "\n", encoding="utf-8")
+            out = T.load_translations("fake", "plain", qs)
+        self.assertEqual(set(out), {("q1", "zh"), ("q2", "en")})
+
 
 class RRF(unittest.TestCase):
     def test_document_ranked_well_in_both_lists_wins(self):

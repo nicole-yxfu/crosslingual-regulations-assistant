@@ -12,6 +12,13 @@ left out of Recall (they are scored later, on answers).
 By default the version filter is on (plan rule 1): the CL PO version that does
 not apply to the student is removed before ranking (src/versions.py).
 
+--program msc_cl adds a program filter: documents of other programs (the
+distractor POs) are removed before ranking, keeping the program's own documents
+and those for all programs (exam-office page). A real assistant knows which
+program its user is in. Off by default: the open corpus is the baseline setting,
+and the program filter was added after the first test run showed distractor POs
+filling 42 % of BGE-M3's top-5 slots, so both settings are reported.
+
 Gold labels must be fixed before anyone looks at retrieval output, so `run`
 refuses a file that still contains unreviewed drafts (notes "not yet reviewed")
 unless --allow-drafts is given. Reported numbers are on the test split: the
@@ -36,6 +43,7 @@ import math
 import sys
 from collections import defaultdict
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 
 from eval_questions import default_question_files, is_private
@@ -68,9 +76,27 @@ def is_hit(top_ids: list[str], gold: list[str], gold_match: str) -> bool:
     return all(found) if gold_match == "all" else any(found)
 
 
-def allowed_ids(q: dict, chunks: list[dict], as_of: date) -> set[str]:
+@lru_cache(maxsize=1)
+def doc_programs() -> dict[str, str]:
+    """doc_id -> program ('msc_cl', 'bsc_cl', …, or 'all'), from data/sources.json."""
+    docs = json.loads((ROOT / "data" / "sources.json").read_text(encoding="utf-8"))["documents"]
+    return {d["doc_id"]: d["program"] for d in docs}
+
+
+def program_allowed(chunk: dict, program: str, programs: dict[str, str]) -> bool:
+    """Program filter: keep the program's own documents and those for all programs."""
+    return programs.get(chunk["doc_id"]) in (program, "all")
+
+
+def allowed_ids(q: dict, chunks: list[dict], as_of: date, version_filter: bool = True,
+                program: str | None = None) -> set[str] | None:
+    if not version_filter and program is None:
+        return None
     po = get_applicable_po(q["enrollment_date"], q["switched_to_new_po"], as_of).doc_id
-    return {c["chunk_id"] for c in chunks if chunk_allowed(c, po)}
+    programs = doc_programs() if program else {}
+    return {c["chunk_id"] for c in chunks
+            if (not version_filter or chunk_allowed(c, po))
+            and (program is None or program_allowed(c, program, programs))}
 
 
 QUERIES = ("original", "plain", "glossary")
@@ -90,13 +116,15 @@ class Fused:
 
 
 def run(questions: list[dict], retriever, chunks: list[dict], k: int,
-        version_filter: bool, as_of: date, queries: dict | None = None) -> list[dict]:
-    """queries: {(qid, lang): text} to search with instead of the question text."""
+        version_filter: bool, as_of: date, queries: dict | None = None,
+        program: str | None = None) -> list[dict]:
+    """queries: {(qid, lang): text} to search with instead of the question text.
+    program: restrict to that program's documents (program filter), None = open corpus."""
     rows = []
     for q in questions:
         if q["type"] == "refusal":
             continue
-        allowed = allowed_ids(q, chunks, as_of) if version_filter else None
+        allowed = allowed_ids(q, chunks, as_of, version_filter, program)
         query = queries[(q["qid"], q["lang"])] if queries else q["text"]
         if isinstance(retriever, Fused):
             top = retriever.search(query, k=k, allowed=allowed, original=q["text"])
@@ -158,6 +186,7 @@ def main(argv: list[str]) -> int:
     r.add_argument("--query", choices=QUERIES, default="original")
     r.add_argument("--k", type=int, default=5)
     r.add_argument("--no-version-filter", action="store_true")
+    r.add_argument("--program", default=None, help="program filter, e.g. msc_cl (default: open corpus)")
     r.add_argument("--as-of", default=None, help="date for the version rules (default EVAL_AS_OF, the freeze date)")
     r.add_argument("--allow-drafts", action="store_true")
     r.add_argument("--split", choices=["test", "dev", "all"], default="test",
@@ -193,13 +222,13 @@ def main(argv: list[str]) -> int:
         retriever = Fused(BM25(chunks), BgeM3(chunks))
     else:
         retriever = RETRIEVERS[args.retriever](chunks)
-    rows = run(questions, retriever, chunks, args.k, not args.no_version_filter, as_of, queries)
+    rows = run(questions, retriever, chunks, args.k, not args.no_version_filter, as_of, queries, args.program)
 
     stem = paths[0].stem + ("+private" if any(is_private(q) for q in questions) else "")
     if dev_qids and paths[0].name != "examples.jsonl":
         stem += f"_{args.split}"
     tag = (f"{stem}_{args.retriever}_{args.query}_k{args.k}"
-           + ("_nofilter" if args.no_version_filter else ""))
+           + ("_nofilter" if args.no_version_filter else "") + (f"_{args.program}" if args.program else ""))
     out = args.out or RESULTS / f"{tag}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", encoding="utf-8") as f:

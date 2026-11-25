@@ -89,6 +89,7 @@ class BgeM3:
 
         self.np = np
         self.ids = [c["chunk_id"] for c in chunks]
+        self._queries: dict[str, object] = {}
         texts = [chunk_text(c) for c in chunks]
         self.model = SentenceTransformer(self.MODEL)
         key = hashlib.sha256("\x00".join(texts).encode()).hexdigest()[:16]
@@ -103,9 +104,21 @@ class BgeM3:
         if not np.isfinite(self.emb).all():  # the AVeriTeC NaN lesson: fail loudly
             raise RuntimeError("BGE-M3 produced non-finite embeddings")
 
+    def encode_query(self, query: str):
+        """Query vectors are kept, so the model can be unloaded once every query is seen."""
+        if query not in self._queries:
+            if self.model is None:
+                raise RuntimeError("BGE-M3 was unloaded; this query was not encoded before")
+            self._queries[query] = self.model.encode([query], normalize_embeddings=True,
+                                                     convert_to_numpy=True)[0]
+        return self._queries[query]
+
+    def unload(self) -> None:
+        """Free the model (≈2.3 GB): on an 8 GB machine BGE-M3 and the reranker together swap."""
+        free_model(self)
+
     def search(self, query: str, k: int = 5, allowed: set[str] | None = None):
-        q = self.model.encode([query], normalize_embeddings=True, convert_to_numpy=True)[0]
-        scores = self.emb @ q
+        scores = self.emb @ self.encode_query(query)
         order = self.np.argsort(-scores)
         out = []
         for i in order:
@@ -114,6 +127,97 @@ class BgeM3:
                 if len(out) == k:
                     break
         return out
+
+
+def free_model(obj) -> None:
+    import gc
+
+    obj.model = None
+    gc.collect()
+    try:
+        import torch
+        if torch.backends.mps.is_available():
+            torch.mps.empty_cache()
+    except ImportError:
+        pass
+
+
+class Reranker:
+    """Cross-encoder (BAAI/bge-reranker-v2-m3, multilingual) over the first `depth`
+    hits of a first-stage retriever. Same search() interface.
+
+    depth = 20 was fixed before any reranker result: in the first test run, gold
+    that BGE-M3 missed in the top 5 sat at ranks 6-20 for 39 pairs.
+    The model self-tests on load (finite scores, easy cross-lingual pairs ranked
+    right): in AVeriTeC a cross-encoder returned NaN here and silently did nothing.
+    It runs in float16 on a GPU / MPS (half the memory), and scores are cached on
+    disk by (model, query, passage), so re-runs and the open / filtered settings
+    reuse them.
+    """
+    name = "rerank"
+    MODEL = "BAAI/bge-reranker-v2-m3"
+    # (query, relevant passage, irrelevant passage)
+    SELF_TEST = [
+        ("挂科了能补考几次？",
+         "Nicht bestandene Prüfungsleistungen können einmal wiederholt werden.",
+         "Die Regelstudienzeit beträgt vier Semester."),
+        ("How long is the standard period of study?",
+         "Die Regelstudienzeit beträgt vier Semester.",
+         "Für die Anrechnung von Prüfungsleistungen ist der Prüfungsausschuss zuständig."),
+    ]
+
+    def __init__(self, first, chunks: list[dict], depth: int = 20, max_length: int = 512,
+                 cache: Path | None = CACHE / "rerank_bge-reranker-v2-m3.jsonl"):
+        import numpy as np
+        from sentence_transformers import CrossEncoder
+
+        self.np, self.first, self.depth = np, first, depth
+        self.text = {c["chunk_id"]: chunk_text(c) for c in chunks}
+        self.model = CrossEncoder(self.MODEL, max_length=max_length)
+        if self.model.model.device.type in ("mps", "cuda"):
+            self.model.model.half()
+        self.cache_path, self.cache = cache, {}
+        if cache and cache.exists():
+            with cache.open(encoding="utf-8") as f:
+                self.cache = {r["key"]: r["score"] for r in map(json.loads, f)}
+        self.self_test()
+
+    def key(self, query: str, text: str) -> str:
+        return hashlib.sha256(f"{self.MODEL}\x00{query}\x00{text}".encode()).hexdigest()[:20]
+
+    def scores(self, query: str, texts: list[str]):
+        keys = [self.key(query, t) for t in texts]
+        todo = [i for i, k in enumerate(keys) if k not in self.cache]
+        if todo:
+            new = self.np.asarray(self.model.predict([(query, texts[i]) for i in todo], batch_size=4,
+                                                     show_progress_bar=False), dtype=float)
+            if not self.np.isfinite(new).all():
+                raise RuntimeError(f"{self.MODEL} produced non-finite scores")
+            for i, score in zip(todo, new.tolist()):
+                self.cache[keys[i]] = score
+            if self.cache_path:
+                self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+                with self.cache_path.open("a", encoding="utf-8") as f:
+                    for i in todo:
+                        f.write(json.dumps({"key": keys[i], "score": self.cache[keys[i]]}) + "\n")
+        return self.np.asarray([self.cache[k] for k in keys])
+
+    def self_test(self) -> None:
+        for query, good, bad in self.SELF_TEST:
+            s = self.np.asarray(self.model.predict([(query, good), (query, bad)], show_progress_bar=False),
+                                dtype=float)   # never from the cache: this tests the loaded model
+            if not self.np.isfinite(s).all():
+                raise RuntimeError(f"{self.MODEL} produced non-finite scores in the self-test")
+            if not s[0] > s[1]:
+                raise RuntimeError(f"reranker self-test failed on {query!r}: {s.tolist()}")
+
+    def search(self, query: str, k: int = 5, allowed: set[str] | None = None, original: str | None = None):
+        cands = [cid for cid, _ in self.first.search(original or query, k=self.depth, allowed=allowed)]
+        if not cands:
+            return []
+        s = self.scores(original or query, [self.text[c] for c in cands])
+        order = sorted(zip(cands, s.tolist()), key=lambda x: -x[1])
+        return order[:k]
 
 
 RETRIEVERS = {"bm25": BM25, "bge_m3": BgeM3}

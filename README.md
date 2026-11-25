@@ -131,7 +131,12 @@ python evaluate.py run ../data/eval/examples.jsonl --retriever rrf --query gloss
   PO 2024 for everyone (tested), and PO 2017 is kept only to explain where the
   guide's outdated numbers come from.
 - **Retrievers** ([`src/retrieval.py`](src/retrieval.py)): BM25 written out by hand
-  (no stemming: the floor) and BGE-M3 dense retrieval (embeddings cached).
+  (no stemming: the floor), BGE-M3 dense retrieval (embeddings cached), and a
+  `Reranker` (bge-reranker-v2-m3 over BGE-M3's top 20, float16 on MPS, scores
+  cached). Both neural models self-test on load (finite scores, easy cross-lingual
+  pairs ranked right) after a cross-encoder silently returned NaN in an earlier
+  project. On an 8 GB machine the two models do not fit together: BGE-M3 is
+  unloaded once all queries are encoded (it swapped for 3 hours otherwise).
 - **Metric** ([`src/evaluate.py`](src/evaluate.py)): Recall@5, gold_match any/all,
   broken down by question language, source and type; refusals are excluded.
   Per-question hits go to `results/` for McNemar tests.
@@ -145,7 +150,96 @@ python evaluate.py run ../data/eval/examples.jsonl --retriever rrf --query gloss
 - **RRF**: BM25 on the translated question and BGE-M3 on the original question,
   fused by Reciprocal Rank Fusion (k = 60, not tuned).
 - **Gold before results:** `run` refuses a question file that still contains
-  unreviewed drafts. Until the set is frozen, only the five examples are run.
+  unreviewed drafts.
+
+## Retrieval results (test split)
+
+92 test questions, 79 of them with gold (refusals are scored on answers in W4)
+× zh / en / de = 237 question-language pairs. Recall@5; full tables, per-gold-set
+recall and McNemar tests in [`results/`](results/).
+
+```bash
+python scripts/run_baselines.py --translate       # open corpus; translations cached in data/translations/
+python scripts/run_baselines.py --program msc_cl  # program filter: other programs' POs removed
+python scripts/error_analysis.py --name questions_v1_test_msc_cl
+```
+
+Main setting: version filter + program filter (see below why). Recall@5:
+
+| | all | zh | en | de | synthetic | WhatsApp¹ |
+|---|---|---|---|---|---|---|
+| BM25, question as asked (floor) | 0.156 | 0.127 | 0.063 | 0.278 | 0.144 | 0.190 |
+| BM25, plain translation → de | 0.316 | 0.354 | 0.316 | 0.278 | 0.345 | 0.238 |
+| BM25, glossary translation → de | 0.363 | 0.481 | 0.329 | 0.278 | 0.397 | 0.270 |
+| BGE-M3 (multilingual dense) | 0.667 | 0.658 | 0.684 | 0.658 | 0.736 | 0.476 |
+| RRF (BM25 glossary + BGE-M3) | 0.574 | 0.633 | 0.582 | 0.506 | 0.655 | 0.349 |
+| **BGE-M3 top 20 → bge-reranker-v2-m3** | **0.717** | **0.772** | 0.646 | **0.734** | **0.793** | **0.508** |
+
+¹ 26 real questions from the program's WhatsApp groups; kept private, aggregate numbers only.
+German questions need no translation, so the three BM25 rows share one de value.
+
+What the numbers say:
+
+- **Multilingual dense retrieval wins clearly.** BGE-M3 on the original question
+  beats translate-then-BM25 in every language (all p < 0.05, exact McNemar per
+  language), with almost no cross-lingual gap: zh / en / de 0.66 / 0.68 / 0.66.
+  Difficulty is in the question, not the language: of 79 questions, 47 are found
+  in all three languages and 20 in none.
+- **Translation helps BM25, and the glossary helps Chinese.** Without translation
+  BM25 can only match shared tokens (zh 0.13). The glossary variant adds the
+  statute's term (选修课 → Wahlmodul): zh 0.35 → 0.48 (p = 0.02); for English it
+  makes no difference.
+- **Translated Chinese questions beat native German ones on BM25** (0.48 vs 0.28):
+  the German questions avoid statute terms on purpose, while the glossary puts
+  them back in. The German set does what it was built for.
+- **Fusion hurts.** RRF (k = 60, equal weights) of BM25 and BGE-M3 is *worse*
+  than BGE-M3 alone (0.574 vs 0.667; de 0.506 vs 0.658, p = 0.02). When one
+  retriever is much weaker, chunks it ranks in the middle outvote the strong
+  retriever's first hit.
+- **A cross-encoder reranker helps, modestly.** bge-reranker-v2-m3 over BGE-M3's
+  top 20 (depth fixed in advance, nothing tuned): 0.667 → 0.717; significant for
+  Chinese (0.658 → 0.772, p = 0.04), not for German (p = 0.15), and English is
+  flat (0.684 → 0.646, p = 0.51). The gain is in version questions (0.64 → 0.85);
+  multi-step questions do not move (0.41), because reranking cannot add the second
+  Absatz when it is not in the top 20. Questions found in no language: 20 → 13.
+- **Real questions are harder.** The 26 WhatsApp questions score clearly lower
+  than the synthetic ones (BGE-M3 0.48 vs 0.74).
+
+### Open corpus vs program filter
+
+The first run used the whole corpus. Error analysis showed the distractor POs
+(B.Sc. CL, M.Sc. Informatik: same § template) filling **42 % of BGE-M3's top-5
+slots**, and the same § of the wrong program pushing out gold in a quarter of the
+misses. A real assistant knows its user's program, so a rule-based **program
+filter** (`--program msc_cl`, like the version filter: no parameters) removes
+other programs' documents before ranking. It was added *after* seeing test
+results, so both settings are reported:
+
+| Recall@5 | open corpus | program filter |
+|---|---|---|
+| BM25 + glossary translation | 0.257 | 0.363 |
+| BGE-M3 | 0.578 | 0.667 |
+| RRF + glossary | 0.388 | 0.574 |
+| BGE-M3 → reranker | 0.612 | 0.717 |
+
+With the filter BGE-M3 gains 21 pairs and loses none (p < 0.001). In the open
+corpus the reranker's gain is not significant (0.578 → 0.612, p = 0.28): it has to
+tell the right program's § apart from the same § of another program.
+
+The best system still misses 67 of 237 pairs
+([`results/questions_v1_test_msc_cl_errors.md`](results/questions_v1_test_msc_cl_errors.md)):
+**multi-step questions** where only one of the needed Absätze is found (46 % of
+misses), and the **student guide and the exam-office FAQ** ranked first (43 %:
+their informal English is closer to students' questions than the statute is; the
+guide is in the top 5 for 176 of 237 pairs).
+Version questions add a specific trap: "I started in 2022" pulls in Corona-era
+FAQ entries about students "enrolled in summer semester 2020". Source tiers (W5)
+and multi-query retrieval for multi-step questions target these.
+
+Caveats: the three language versions of a question are not independent, so only
+the per-language McNemar rows are valid tests (the pooled "all" row overstates
+significance). The dev split (33 pairs) is too small to tune on and was used only
+as a go / no-go check.
 
 ## Findings so far
 
@@ -167,7 +261,8 @@ python evaluate.py run ../data/eval/examples.jsonl --retriever rrf --query gloss
 
 ## Roadmap
 
-See the project plan. W1: sources ✅ · guide + exam-office parsing ✅ · question
-format + validator ✅ · evaluation set v0, 92 questions × zh/en/de ✅ (needs review)
-· glossary draft ✅ (needs review) · BGE-M3 ✅. W2: freeze the evaluation set, then
-BM25 and BGE-M3 baselines (harness ✅, run on the examples only so far).
+See the project plan. W1: sources, parsing, question format, glossary, BGE-M3 ✅.
+W2: evaluation set v1 frozen (104 × zh/en/de) ✅, baselines ✅. W3: error analysis,
+program filter, reranker ✅ → v0.1. Next (W4): cited answers and refusal; then
+source tiers (guide / FAQ ranked first is the main remaining error), multi-query
+retrieval for multi-step questions, agent + MCP.

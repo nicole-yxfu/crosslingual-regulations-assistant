@@ -133,7 +133,7 @@ def translate_questions(questions: list[dict], variant: str, llm, cache: dict,
 
 def load_translations(deployment: str, variant: str, questions: list[dict]) -> dict[tuple[str, str], str]:
     """Cached translations only (no API). Missing ones are an error: run translate.py first."""
-    cache = load_cache(cache_path(deployment, variant))
+    cache = load_caches(deployment, variant)   # public + private (WhatsApp) cache
     glossary = load_glossary()
     out, missing = {}, []
     for q in questions:
