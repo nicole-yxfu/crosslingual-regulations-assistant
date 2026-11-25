@@ -83,15 +83,21 @@ class LLM:
                       price_out=float(env.get("LLM_PRICE_OUT", DEFAULT_PRICE_OUT)))
         return cls(env["AZURE_OPENAI_DEPLOYMENT"], client, usage)
 
-    def chat(self, system: str, user: str, effort: str = "low") -> str:
+    def chat(self, system: str, user: str, effort: str = "low", schema: dict | None = None) -> str:
+        """One chat call with retries. With `schema` (a JSON schema), the reply is
+        constrained to it (structured output, strict) and comes back as JSON text."""
         from openai import APIConnectionError, APIStatusError, RateLimitError
 
+        extra = {}
+        if schema is not None:
+            extra["response_format"] = {"type": "json_schema",
+                                        "json_schema": {"name": "reply", "strict": True, "schema": schema}}
         delay = 2.0
         for attempt in range(self.max_retries + 1):
             try:
                 r = self.client.chat.completions.create(
                     model=self.deployment, reasoning_effort=effort,
-                    messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
+                    messages=[{"role": "system", "content": system}, {"role": "user", "content": user}], **extra)
                 self.usage.add(r.usage)
                 return (r.choices[0].message.content or "").strip()
             except RateLimitError:
@@ -106,3 +112,9 @@ class LLM:
             time.sleep(delay)
             delay *= 2
         raise AssertionError("unreachable")
+
+
+def chat_json(llm: LLM, system: str, user: str, schema: dict, effort: str = "low") -> dict:
+    import json
+
+    return json.loads(llm.chat(system, user, effort=effort, schema=schema))

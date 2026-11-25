@@ -15,7 +15,13 @@
     "q076",
     "q091",
     "q092",
-    "q093"
+    "q093",
+    "q105",
+    "q108",
+    "q110",
+    "q112",
+    "q113",
+    "q116"
   ],
   "per_stratum": {
     "multi_step/synthetic": 1,
@@ -26,5 +32,18 @@
     "single/whatsapp_group": 2,
     "source_conflict/synthetic": 0,
     "version/synthetic": 3
+  },
+  "addendum_v1_1": {
+    "file": "data/eval/questions_v1_1_refusal.jsonl",
+    "seed": 20261125,
+    "dev": [
+      "q105",
+      "q108",
+      "q110",
+      "q112",
+      "q113",
+      "q116"
+    ],
+    "method": "6 of the 12 hard refusal questions drawn at random to dev (refusal had 1 dev question before), drawn 2026-11-25 before any answer was generated"
   }
 }

@@ -5,3 +5,5 @@ torch==2.6.0
 numpy==2.2.6
 # LLM calls (src/llm.py: translation, later answers)
 openai==2.41.1
+# answer evaluation (src/eval_answer.py: language of the answer)
+langdetect==1.0.9

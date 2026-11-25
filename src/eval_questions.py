@@ -44,6 +44,9 @@ ROOT = Path(__file__).resolve().parent.parent
 PROCESSED = ROOT / "data" / "processed"
 LOCAL = ROOT / "data" / "local"
 PUBLIC_QUESTIONS = ROOT / "data" / "eval" / "questions_v1.jsonl"
+# v1.1 addendum: 12 hard in-domain refusal questions, added before any answer was
+# generated (the v1 refusals are all out-of-domain). Reported separately.
+ADDENDUM_QUESTIONS = ROOT / "data" / "eval" / "questions_v1_1_refusal.jsonl"
 PRIVATE_QUESTIONS = LOCAL / "eval" / "questions_whatsapp_v1.jsonl"
 PRIVATE_SOURCES = {"whatsapp_group"}
 
@@ -171,7 +174,7 @@ def is_private(q: dict) -> bool:
 
 
 def default_question_files() -> list[Path]:
-    return [PUBLIC_QUESTIONS] + ([PRIVATE_QUESTIONS] if PRIVATE_QUESTIONS.exists() else [])
+    return ([PUBLIC_QUESTIONS, ADDENDUM_QUESTIONS] + ([PRIVATE_QUESTIONS] if PRIVATE_QUESTIONS.exists() else []))
 
 
 def _is_local(path: Path) -> bool:

@@ -115,6 +115,7 @@ students actually use ("drop a failed module", "挂科").
 | | |
 |---|---|
 | Size | 104 questions × zh / en / de = 312 rows; 12 dev questions (tuning only), 92 test |
+| v1.1 addendum | 12 hard in-domain refusal questions (q105–q116, [`questions_v1_1_refusal.jsonl`](data/eval/questions_v1_1_refusal.jsonl)): they sound like regulation questions but the M.Sc. CL corpus does not answer them (admission, fees, part-time study, visa, …); two are distractor traps answered only by the B.Sc. PO, four are near misses with a related passage. Added 2026-11-25 before any answer was generated, because the v1 refusals are all out-of-domain and the dev split had one; 6 dev / 6 test (seed 20261125); each checked against the corpus, reviewed by the author. Reported separately |
 | Types | single 47 · multi_step 23 · version 14 · refusal 14 · source_conflict 6 |
 | Sources | 78 synthetic (public, `data/eval/questions_v1.jsonl`) · 26 from the program's WhatsApp groups (private, aggregate numbers only) |
 | Review | LLM-drafted; reviewed in batches by four other LLMs; final check by the drafting model against the full PO / guide / exam-office text; the author decided disputed cases. Human spot-check: the author (German B1) checked the gold of 10 random test questions (seed 20261125, every type) via DeepL translations, assisted by Claude: no errors; the same 10 German questions passed DeepL Write with no grammar errors |
