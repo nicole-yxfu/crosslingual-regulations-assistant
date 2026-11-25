@@ -184,6 +184,15 @@ class GoldSetMacro(unittest.TestCase):
         rows = [{"gold": ["a"], "hit": True}] * 9 + [{"gold": ["b"], "hit": False}]
         self.assertEqual(RB.gold_set_macro(rows), "0.500")
 
+    def test_filter_table_needs_the_same_pairs(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+        import run_baselines as RB
+        a = {("bm25", "original"): [{"qid": "q1", "lang": "zh", "hit": False},
+                                     {"qid": "q2", "lang": "zh", "hit": True}]}
+        b = {("bm25", "original"): [{"qid": "q1", "lang": "zh", "hit": True}]}
+        self.assertIsNone(RB.filter_table(a, b))        # public clone vs committed files with private rows
+        self.assertIn("| bm25+original open |", RB.filter_table(b, b))
+
 
 class ErrorAnalysis(unittest.TestCase):
     ROLES = {"po_msc_cl_2024": "CL PO, other Absatz", "po_bsc_cl_2025": "distractor PO",

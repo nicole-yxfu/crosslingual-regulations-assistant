@@ -28,8 +28,11 @@ python -m unittest discover -s tests
 python scripts/run_baselines.py --program msc_cl     # uses the committed translations, no API key needed
 ```
 
-Without the private files (WhatsApp questions, student guide) the numbers differ
-slightly from the ones below, which include them.
+The run downloads BGE-M3 and the reranker (≈ 4.5 GB) on first use. A public clone
+has neither the WhatsApp questions nor the student guide, so its numbers differ
+from the ones below; compare its `synthetic` column, and expect it to be *higher*:
+without the guide, one of the main distractors is gone (BGE-M3 0.736 → 0.799,
+reranker 0.793 → 0.833 on the synthetic test questions, checked in a clean clone).
 
 ## Corpus
 
@@ -256,7 +259,9 @@ The best system still misses 67 of 237 pairs
 **multi-step questions** where only one of the needed Absätze is found (46 % of
 misses), and the **student guide and the exam-office FAQ** ranked first (43 %:
 their informal English is closer to students' questions than the statute is; the
-guide is in the top 5 for 176 of 237 pairs).
+guide is in the top 5 for 176 of 237 pairs). Removing the guide from the corpus
+raises the synthetic subset from 0.793 to 0.833 (reranker) and from 0.736 to
+0.799 (BGE-M3), which is what a public clone sees.
 Version questions add a specific trap: "I started in 2022" pulls in Corona-era
 FAQ entries about students "enrolled in summer semester 2020". Source tiers (W5)
 and multi-query retrieval for multi-step questions target these.

@@ -104,8 +104,16 @@ def mcnemar_rows(ra: dict, rb: dict, label_a: str, label_b: str, question: str) 
     return lines
 
 
-def filter_table(open_results: dict, filtered: dict) -> str:
-    """Same configuration, open corpus (A) vs program filter (B)."""
+def filter_table(open_results: dict, filtered: dict) -> str | None:
+    """Same configuration, open corpus (A) vs program filter (B).
+
+    None when the open-corpus files cover other questions (e.g. the committed
+    files include the private WhatsApp questions, a public clone does not):
+    a paired test needs the same pairs on both sides.
+    """
+    for cfg in open_results:
+        if {(r["qid"], r["lang"]) for r in open_results[cfg]} != {(r["qid"], r["lang"]) for r in filtered[cfg]}:
+            return None
     lines = ["| A | B | question | lang | A | B | A-only | B-only | p |", "|" + "---|" * 9]
     for cfg in open_results:
         ra = {(r["qid"], r["lang"]): r["hit"] for r in open_results[cfg]}
@@ -179,9 +187,12 @@ def main(argv: list[str]) -> int:
             f = E.RESULTS / f"{open_name}_{ret}_{query}_k{args.k}.jsonl"
             if f.exists():
                 open_results[(ret, query)] = E.load_questions(f)
-        if open_results:
+        table = filter_table(open_results, results) if open_results else None
+        if table:
             report += (f"\n## Open corpus vs program filter `{args.program}` (added after the first test run)\n\n"
-                       + filter_table(open_results, results) + "\n")
+                       + table + "\n")
+        elif open_results:
+            print("open-corpus results cover other questions: run without --program first for the comparison")
     out = E.RESULTS / f"{name}_summary.md"
     out.write_text(report, encoding="utf-8")
     print(f"-> {out.relative_to(ROOT)}")
