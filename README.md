@@ -1,10 +1,35 @@
 # Cross-lingual Regulations Assistant
 
-> Work in progress. Questions in Chinese or English, answers grounded in German
-> university examination regulations (Prüfungsordnungen), with § / Abs. citations.
+Students ask in Chinese, English or German; the binding answer sits in a German
+examination regulation (Prüfungsordnung). *"挂科了能补考几次？"* ("How often can I
+retake a failed exam?") is answered by `§ 19 Abs. 2 PO M.Sc. CL 2024`, in legal
+German, in one of two PO versions, next to near-identical POs of other programs
+and an outdated student guide.
 
-Example: *"挂科了能补考几次？"* → answer in Chinese, citing
-`§ 19 Abs. 2 PO M.Sc. CL 2024` with the German original text.
+**v0.1 (this release) measures retrieval:** which method finds the right § / Absatz
+across that language gap. Cited answers, refusal and an agent come next.
+
+## At a glance
+
+| | |
+|---|---|
+| Data | 104 questions × zh / en / de, each labelled with the Absatz IDs that answer it: 78 synthetic (public) + 26 real questions from the program's WhatsApp groups (private, aggregate numbers only). Frozen and tagged before any retrieval result |
+| Best result | **Recall@5 0.717**: BGE-M3 multilingual dense retrieval + bge-reranker-v2-m3, after rule-based version and program filters. Translating into German and using BM25 reaches 0.363 |
+| Findings | Dense retrieval shows no cross-lingual gap (zh / en / de 0.66 / 0.68 / 0.66) · equal-weight RRF fusion with BM25 *hurts* (0.574 vs 0.667) · the top error was the same § of the wrong program (42 % of top-5 slots), fixed by a rule-based program filter with no losses · remaining errors: multi-step questions and the unofficial guide outranking the statute |
+| Method | Gold labels frozen first; dev / test split with no shared evidence; comparisons fixed in advance, exact McNemar per language; post-hoc decisions labelled as such; per-type error analysis |
+| Engineering | Hand-written BM25; sentence-transformers (BGE-M3, bge-reranker-v2-m3) with self-tests against silent NaN; Azure OpenAI gpt-5.4-mini translations, cached and committed (≈ $0.16 total); rule-based version selection (§ 30 transition rules, never the LLM); GitHub Actions CI; a test that keeps private data out of git |
+
+## Quick start
+
+```bash
+pip install -r requirements.txt
+python scripts/download_sources.py && python src/parse_po.py && python src/parse_extra.py
+python -m unittest discover -s tests
+python scripts/run_baselines.py --program msc_cl     # uses the committed translations, no API key needed
+```
+
+Without the private files (WhatsApp questions, student guide) the numbers differ
+slightly from the ones below, which include them.
 
 ## Corpus
 
@@ -30,7 +55,7 @@ can find the right § of the *wrong* program — a realistic failure mode. The
 guide is kept because it is what students actually read, and it is out of date
 in exactly the ways a real company wiki is.
 
-## Pipeline so far
+## Pipeline
 
 ```bash
 pip install -r requirements.txt
@@ -261,8 +286,16 @@ as a go / no-go check.
 
 ## Roadmap
 
-See the project plan. W1: sources, parsing, question format, glossary, BGE-M3 ✅.
-W2: evaluation set v1 frozen (104 × zh/en/de) ✅, baselines ✅. W3: error analysis,
-program filter, reranker ✅ → v0.1. Next (W4): cited answers and refusal; then
-source tiers (guide / FAQ ranked first is the main remaining error), multi-query
-retrieval for multi-step questions, agent + MCP.
+- **v0.1** (this release): corpus, evaluation set v1, retrieval comparison, error
+  analysis, program filter, reranker.
+- **Next**: cited answers in the question's language with refusal when the evidence
+  is missing (validated LLM judge, model-size comparison, closed-book control);
+  source tiers (the guide / FAQ ranked first is the main remaining error);
+  multi-query retrieval for multi-step questions; vector database with metadata
+  filters; agent with tools and an MCP server; FastAPI + Docker; Azure deployment.
+
+## License
+
+Code: MIT (see [LICENSE](LICENSE)). The regulations are documents of the University
+of Stuttgart; they are not redistributed here, `scripts/download_sources.py`
+fetches them from the official URLs.

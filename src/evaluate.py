@@ -215,9 +215,10 @@ def main(argv: list[str]) -> int:
     chunks = load_chunks()
     queries = None
     if args.query != "original":
-        from llm import load_env
+        from llm import DEFAULT_DEPLOYMENT, load_env
         from translate import load_translations
-        queries = load_translations(load_env().get("AZURE_OPENAI_DEPLOYMENT", "?"), args.query, questions)
+        deployment = load_env().get("AZURE_OPENAI_DEPLOYMENT", DEFAULT_DEPLOYMENT)
+        queries = load_translations(deployment, args.query, questions)
     if args.retriever == "rrf":
         retriever = Fused(BM25(chunks), BgeM3(chunks))
     else:

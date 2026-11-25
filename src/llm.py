@@ -21,6 +21,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ENV_FILE = ROOT / ".env"
 DEFAULT_PRICE_IN, DEFAULT_PRICE_OUT = 0.75, 4.50  # USD per 1M tokens, unverified
+# The deployment the committed translations in data/translations/ were made with,
+# so results reproduce without an .env file.
+DEFAULT_DEPLOYMENT = "gpt-5.4-mini"
 
 
 def load_env(path: Path = ENV_FILE) -> dict[str, str]:

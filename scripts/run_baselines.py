@@ -42,7 +42,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import evaluate as E  # noqa: E402
 from eval_questions import default_question_files, is_private  # noqa: E402
-from llm import load_env  # noqa: E402
+from llm import DEFAULT_DEPLOYMENT, load_env  # noqa: E402
 from retrieval import BM25, BgeM3, Reranker, load_chunks  # noqa: E402
 from translate import load_translations  # noqa: E402
 
@@ -147,7 +147,7 @@ def main(argv: list[str]) -> int:
         import translate
         for variant in ("plain", "glossary"):
             translate.main([str(path) for path in paths] + ["--variant", variant])
-    deployment = load_env().get("AZURE_OPENAI_DEPLOYMENT", "?")
+    deployment = load_env().get("AZURE_OPENAI_DEPLOYMENT", DEFAULT_DEPLOYMENT)
     queries = {v: load_translations(deployment, v, questions) for v in ("plain", "glossary")}
     queries["original"] = None
 
