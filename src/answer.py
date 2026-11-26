@@ -93,7 +93,10 @@ def schema(closed_book: bool, n_passages: int) -> dict:
                            "missing": {"type": "string"}}}
 
 
-def student_facts(q: dict) -> str:
+def student_facts(q: dict, cite: bool = True) -> str:
+    """The applicable PO, decided by the rules. `cite` adds the § 30 provision behind
+    the decision; the closed-book control leaves it out, because the first closed-book
+    run copied that one § ("§ 30 Abs. 1") into 37 of its 43 citations."""
     a = get_applicable_po(q["enrollment_date"], q["switched_to_new_po"], as_of=EVAL_AS_OF)
     version = "PO M.Sc. CL 2017" if a.doc_id == PO_2017 else "PO M.Sc. CL 2024"
     if q["enrollment_date"] is None:
@@ -101,7 +104,8 @@ def student_facts(q: dict) -> str:
     else:
         switched = {True: "switched to PO 2024", False: "did not switch", None: "did not switch"}
         who = f"Enrolled {q['enrollment_date']}, {switched[q['switched_to_new_po']]}."
-    return f"Student: M.Sc. Computational Linguistics. {who} Applicable regulation: {version} ({a.citation})."
+    basis = f" ({a.citation})" if cite else ""
+    return f"Student: M.Sc. Computational Linguistics. {who} Applicable regulation: {version}{basis}."
 
 
 def passages_block(chunks: list[dict]) -> str:
@@ -117,7 +121,7 @@ def passages_block(chunks: list[dict]) -> str:
 def build_prompt(q: dict, chunks: list[dict] | None) -> tuple[str, str]:
     language = LANG_NAMES[q["lang"]]
     if chunks is None:
-        return SYSTEM_CLOSED.format(language=language), f"{student_facts(q)}\n\nQuestion: {q['text']}"
+        return SYSTEM_CLOSED.format(language=language), f"{student_facts(q, cite=False)}\n\nQuestion: {q['text']}"
     return (SYSTEM_OPEN.format(language=language),
             f"{student_facts(q)}\n\nPassages:\n\n{passages_block(chunks)}\n\nQuestion: {q['text']}")
 

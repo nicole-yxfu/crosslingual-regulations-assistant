@@ -139,7 +139,8 @@ def score(row: dict, q: dict, corpus: dict[str, dict], addendum: frozenset[str] 
             "gold_in_passages": row["mode"] == "open" and bool(gold & set(row["retrieved"] or [])),
             "precision": (sum(c in gold | support for c in valid) / len(cited)) if cited else None,
             "gold_cited": gold_cited, "quote_ok": quote_ok, "fabricated": fabricated,
-            "lang_ok": detect_lang(out["answer"]) == q["lang"],
+            # None when the answer text is empty (closed-book refusals often are)
+            "lang_ok": (detect_lang(out["answer"]) == q["lang"]) if out["answer"].strip() else None,
             "tokens": (row["prompt_tokens"], row["completion_tokens"]), "latency_s": row["latency_s"]}
 
 
@@ -168,7 +169,8 @@ def metric_rows(scored: list[dict]) -> dict[str, str]:
         "quotes found verbatim in the cited chunk": rate(quotes),
         "fabricated § (citations)": rate([True] * sum(s["fabricated"] for s in answered)
                                         + [False] * sum(s["n_cited"] - s["fabricated"] for s in answered)),
-        "answer in the question's language": rate([s["lang_ok"] for s in scored]),
+        "answer in the question's language (non-empty answers)": rate([s["lang_ok"] for s in scored
+                                                                      if s["lang_ok"] is not None]),
     }
 
 

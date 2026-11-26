@@ -77,8 +77,10 @@ class LLM:
                    if not env.get(k)]
         if missing:
             raise SystemExit(f"missing in .env: {missing} (see .env.example)")
+        # timeout: one request once hung for minutes with no error (the SDK default is 600 s);
+        # a timeout is an APIConnectionError, which chat() retries
         client = OpenAI(base_url=env["AZURE_OPENAI_ENDPOINT"].rstrip("/") + "/openai/v1/",
-                        api_key=env["AZURE_OPENAI_API_KEY"])
+                        api_key=env["AZURE_OPENAI_API_KEY"], timeout=90.0)
         usage = Usage(price_in=float(env.get("LLM_PRICE_IN", DEFAULT_PRICE_IN)),
                       price_out=float(env.get("LLM_PRICE_OUT", DEFAULT_PRICE_OUT)))
         return cls(env["AZURE_OPENAI_DEPLOYMENT"], client, usage)

@@ -7,6 +7,7 @@ import json
 import sys
 import tempfile
 import unittest
+from collections import Counter as Counter_
 from pathlib import Path
 from unittest import mock
 
@@ -140,6 +141,22 @@ class Metrics(unittest.TestCase):
         m = EA.metric_rows(rows)
         self.assertTrue(m["refusal accuracy (v1, out-of-domain)"].startswith("1.000 (1/1)"))
         self.assertTrue(m["refusal accuracy (v1.1, hard in-domain)"].startswith("1.000 (1/1)"))
+
+
+class Judge(unittest.TestCase):
+    def test_kappa(self):
+        import judge as J
+        self.assertEqual(J.kappa(["yes", "no"], ["yes", "no"]), 1.0)
+        self.assertAlmostEqual(J.kappa(["yes", "yes", "no", "no"], ["yes", "no", "yes", "no"]), 0.0)
+
+    def test_sample_is_fixed_and_balanced_per_language(self):
+        import judge as J
+        pairs = [(q(f"q{i}", lang, t), {"output": {"answerable": i % 5 != 0}})
+                 for i in range(40) for lang in ("zh", "en", "de") for t in ("single", "version")]
+        first, second = J.sample(pairs), J.sample(pairs)
+        self.assertEqual([(a["qid"], a["lang"]) for a, _ in first], [(a["qid"], a["lang"]) for a, _ in second])
+        self.assertEqual(Counter_(a["lang"] for a, _ in first), {"zh": 20})
+        self.assertTrue(all(r["output"]["answerable"] for _, r in first))
 
 
 if __name__ == "__main__":
