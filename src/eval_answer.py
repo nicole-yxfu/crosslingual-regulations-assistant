@@ -261,6 +261,9 @@ def main(argv: list[str]) -> int:
     p.add_argument("--deployment", default=None)
     p.add_argument("--allow-drafts", action="store_true")
     p.add_argument("--retrieval", default=None, help="r1 or r2 (default: answer.py's default)")
+    p.add_argument("--questions", type=Path, nargs="*", default=None,
+                   help="question files instead of the eval set (e.g. the WhatsApp holdout); "
+                        "the summary is named after the file")
     args = p.parse_args(argv)
     env = load_env()
     deployment = args.deployment or env.get("AZURE_OPENAI_DEPLOYMENT", DEFAULT_DEPLOYMENT)
@@ -268,7 +271,9 @@ def main(argv: list[str]) -> int:
     from answer import DEFAULT_RETRIEVAL, build_prompt, prompt_hash, retrieve
     from retrieval import load_chunks
 
-    questions = load_split(args.split, args.allow_drafts)
+    questions = load_split(args.split, args.allow_drafts, args.questions)
+    if args.questions:
+        args.split = args.questions[0].stem
     corpus = load_corpus()
     answers = load_answers(deployment, mode)
     chunks_by_id = {c["chunk_id"]: c for c in load_chunks()}

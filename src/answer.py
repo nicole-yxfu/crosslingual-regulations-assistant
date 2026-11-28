@@ -227,11 +227,14 @@ def answer_all(questions: list[dict], chunks_by_id: dict[str, dict], retrieved: 
     return rows, new
 
 
-def load_split(split: str, allow_drafts: bool = False) -> list[dict]:
-    questions = [q for p in default_question_files() for q in load_questions(p)]
+def load_split(split: str, allow_drafts: bool = False, files: list[Path] | None = None) -> list[dict]:
+    """files: other question files (e.g. the WhatsApp holdout); they have no dev split."""
+    questions = [q for p in (files or default_question_files()) for q in load_questions(p)]
     drafts = sorted({q["qid"] for q in questions if DRAFT_MARK in (q.get("notes") or "")})
     if drafts and not allow_drafts:
         raise SystemExit(f"unreviewed draft questions {drafts}: review them first")
+    if files:
+        return questions
     dev = set(json.loads(DEV_SPLIT.read_text(encoding="utf-8"))["dev"])
     return select_split(questions, split, dev)
 
@@ -246,6 +249,7 @@ def main(argv: list[str]) -> int:
     r.add_argument("--allow-drafts", action="store_true", help="pipeline check before the review is done")
     r.add_argument("--retrieval", choices=sorted(RETRIEVAL_CONFIGS), default=DEFAULT_RETRIEVAL)
     r.add_argument("--model", default=None, help="Azure deployment that answers (default: AZURE_OPENAI_DEPLOYMENT)")
+    r.add_argument("--questions", type=Path, nargs="*", default=None, help="question files instead of the eval set")
     s = sub.add_parser("show")
     s.add_argument("qid")
     s.add_argument("lang")
@@ -273,7 +277,7 @@ def main(argv: list[str]) -> int:
 
     from llm import LLM
 
-    questions = load_split(args.split, args.allow_drafts)[: args.limit]
+    questions = load_split(args.split, args.allow_drafts, args.questions)[: args.limit]
     llm = LLM.from_env(args.model)
     retrieved = None if args.closed_book else retrieve(questions, chunks, args.retrieval)
     rows, new = answer_all(questions, chunks_by_id, retrieved, llm, args.closed_book)

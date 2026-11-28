@@ -1,0 +1,9 @@
+{
+  "file": "data/local/eval/questions_holdout_whatsapp_v1.jsonl (private: WhatsApp questions, not in the repository)",
+  "sha256": "e242148354d7f42a2fb3eb99c5c77f4a8d0549814a625a48104ba258d898d60d",
+  "questions": 40,
+  "answerable": 20,
+  "refusal": 20,
+  "frozen": "2026-11-28",
+  "method": "real questions from the program's WhatsApp groups never used before (436 screened); gold labelled from the corpus without running the system; reviewed by the author as a whole; frozen before any answer was generated. Evaluated once with the frozen system (commit b723c56 settings: retrieval r2, gpt-5.4-mini)."
+}
