@@ -9,9 +9,11 @@ dependencies = [
     "numpy==2.2.6",
     "sentence-transformers==5.6.0",
     "torch==2.6.0",
-    "openai==2.41.1",
+    "openai==2.54.0",
     "langdetect==1.0.9",
     "qdrant-client==1.19.1",
+    "langgraph==1.2.20",
+    "langchain-openai==1.4.3",
 ]
 
 [project.optional-dependencies]
@@ -30,3 +32,4 @@ select = ["E", "F", "W", "I", "UP"]
 # prompts are kept as one line per rule: wrapping them would change the prompt text
 "src/answer.py" = ["E501"]
 "src/judge.py" = ["E501"]
+"src/agent.py" = ["E501"]

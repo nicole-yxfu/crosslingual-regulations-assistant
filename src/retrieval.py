@@ -83,7 +83,7 @@ class BgeM3:
     name = "bge_m3"
     MODEL = "BAAI/bge-m3"
 
-    def __init__(self, chunks: list[dict], batch_size: int = 16):
+    def __init__(self, chunks: list[dict], batch_size: int = 16, fp16: bool = False):
         import numpy as np
         from sentence_transformers import SentenceTransformer
 
@@ -92,6 +92,7 @@ class BgeM3:
         self._queries: dict[str, object] = {}
         texts = [chunk_text(c) for c in chunks]
         self.model = SentenceTransformer(self.MODEL)
+        self.fp16 = fp16
         key = hashlib.sha256("\x00".join(texts).encode()).hexdigest()[:16]
         self.key = key                      # identifies the corpus version (used by the Qdrant collection name)
         path = CACHE / f"bge_m3_{key}.npy"
@@ -104,6 +105,10 @@ class BgeM3:
             np.save(path, self.emb)
         if not np.isfinite(self.emb).all():  # the AVeriTeC NaN lesson: fail loudly
             raise RuntimeError("BGE-M3 produced non-finite embeddings")
+        # fp16: queries only (the chunk embeddings above are fp32 and cached), half the memory;
+        # the agent uses it so BGE-M3 and the reranker fit together on an 8 GB machine
+        if fp16 and self.model.device.type in ("mps", "cuda"):
+            self.model.half()
 
     def encode_query(self, query: str):
         """Query vectors are kept, so the model can be unloaded once every query is seen."""

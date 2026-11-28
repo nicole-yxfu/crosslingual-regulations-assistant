@@ -4,8 +4,11 @@ sentence-transformers==5.6.0
 torch==2.6.0
 numpy==2.2.6
 # LLM calls (src/llm.py: translation, later answers)
-openai==2.41.1
+openai==2.54.0
 # answer evaluation (src/eval_answer.py: language of the answer)
 langdetect==1.0.9
 # vector store (src/vector_store.py, embedded Qdrant)
 qdrant-client==1.19.1
+# agent (src/agent.py): LangGraph prebuilt ReAct agent; langchain-openai 1.4.x keeps openai on 2.x
+langgraph==1.2.20
+langchain-openai==1.4.3

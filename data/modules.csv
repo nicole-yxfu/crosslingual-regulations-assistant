@@ -1,0 +1,14 @@
+po_version,nr,module,category,required,semesters,study_achievement,exam,ects,variants,pdf_page,printed_page
+2024,1,Schlüsselqualifikationen / Key Competences,key_competence,W,1;2;3;4,USL,,3,,21,20
+2024,2,Methods in Computational Linguistics,compulsory,P,1,,PL,12,,21,20
+2024,3,Introduction to Deep Learning for Speech and Text Processing,compulsory,P,1,,PL,9,,21,20
+2024,4,Computational Linguistics Team Laboratory,compulsory,P,2,BSL,,6,,21,20
+2024,5,Computational Linguistics Research Module,compulsory,P,3,BSL,,9,,21,20
+2024,6,Wahlmodule / Elective Modules,elective,W,1;2;3;4,,,51,USL 3; BSL 3; USL 6; BSL 6; PL 6; USL+PL 6; BSL+PL 6; V+PL 6; LBP 6; BSL 9; PL 9; USL+PL 9; BSL+PL 9; V+PL 9; LBP 9; USL+LBP 9; PL 12,21,20
+2024,7,Masterarbeit / Master's Thesis,thesis,P,4,,PL,30,,21,20
+2017,1,Schlüsselqualifikationen / Key Competences,key_competence,W,2,USL,,3,,20,19
+2017,2,Methods in Computational Linguistics,compulsory,P,1,V,PL,12,,20,19
+2017,3,Computational Linguistics Team Laboratory,compulsory,P,2,BSL,,6,,20,19
+2017,4,Computational Linguistics Research Module,compulsory,P,3,BSL,,9,,20,19
+2017,5,Wahlmodule / Elective Modules,elective,W,1;2;3;4,,,60,BSL 3; BSL 6; PL 6; USL+PL 6; BSL+PL 6; V+PL 6; LBP 6,20,19
+2017,6,Masterarbeit / Master's Thesis,thesis,P,4,,PL,30,,20,19
