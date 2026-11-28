@@ -161,7 +161,7 @@ def score(row: dict, q: dict, corpus: dict[str, dict], addendum: frozenset[str] 
         gold_cited = bool(gold & set(valid))
     return {"qid": q["qid"], "lang": q["lang"], "source": q["source"], "type": q["type"],
             "addendum": q["qid"] in addendum,
-            "refused": refused, "n_cited": len(cited),
+            "refused": refused, "n_cited": len(cited), "content_filtered": bool(row.get("content_filtered")),
             # was any gold chunk among the passages? (open book) - tells a retrieval miss from a model refusal
             "gold_in_passages": row["mode"] == "open" and bool(gold & set(row["retrieved"] or [])),
             "precision": (sum(c in gold | support for c in valid) / len(cited)) if cited else None,
@@ -199,6 +199,8 @@ def metric_rows(scored: list[dict]) -> dict[str, str]:
         "refusal accuracy (v1, out-of-domain)": rate([s["refused"] for s in refusal_q if not s["addendum"]]),
         "refusal accuracy (v1.1, hard in-domain)": rate([s["refused"] for s in refusal_q if s["addendum"]]),
         "false refusals (answerable questions)": rate([s["refused"] for s in answerable]),
+        "… of which blocked by the Azure content filter": rate([s.get("content_filtered", False)
+                                                                for s in answerable if s["refused"]]),
         "… of which gold was in the passages": rate([s["gold_in_passages"] for s in answerable if s["refused"]]),
         "gold cited (answered)": rate([s["gold_cited"] for s in answered]),
         "citation precision, gold ∪ support (answered)": mean([s["precision"] for s in answered

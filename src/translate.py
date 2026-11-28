@@ -122,9 +122,14 @@ def translate_questions(questions: list[dict], variant: str, llm, cache: dict,
             continue
         key, (system, user, terms) = prompt_key(q, variant, glossary)
         if key not in cache:
+            from llm import ContentFiltered
+            try:
+                text_de, filtered = llm.chat(system, user, effort="low"), False
+            except ContentFiltered:   # e.g. a student mentioning illness: search with the question as asked
+                text_de, filtered = q["text"], True
             row = {"qid": q["qid"], "lang": q["lang"], "prompt_hash": key[2], "variant": variant,
-                   "model": llm.deployment, "source_text": q["text"], "text_de": llm.chat(system, user, effort="low"),
-                   "glossary_terms": [f"{p} → {de}" for p, de in terms]}
+                   "model": llm.deployment, "source_text": q["text"], "text_de": text_de,
+                   "glossary_terms": [f"{p} → {de}" for p, de in terms], "content_filtered": filtered}
             cache[key] = row
             new.append(row)
         out[(q["qid"], q["lang"])] = cache[key]["text_de"]

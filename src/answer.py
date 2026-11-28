@@ -210,9 +210,16 @@ def answer_all(questions: list[dict], chunks_by_id: dict[str, dict], retrieved: 
         if row is None:
             before = (llm.usage.prompt_tokens, llm.usage.completion_tokens)
             t0 = time.time()
-            out = chat_json(llm, system, user, schema(closed_book, len(ids or [])))
+            from llm import ContentFiltered
+            try:
+                out, filtered = chat_json(llm, system, user, schema(closed_book, len(ids or []))), False
+            except ContentFiltered:   # counted as not answered; reported separately
+                out = {"answerable": False, "answer": "", "citations": [],
+                       "missing": "blocked by the Azure content filter"}
+                filtered = True
             row = {"qid": q["qid"], "lang": q["lang"], "source": q["source"], "type": q["type"],
                    "deployment": llm.deployment, "mode": mode, "prompt_hash": h, "retrieved": ids, "output": out,
+                   "content_filtered": filtered,
                    "prompt_tokens": llm.usage.prompt_tokens - before[0],
                    "completion_tokens": llm.usage.completion_tokens - before[1],
                    "latency_s": round(time.time() - t0, 2)}

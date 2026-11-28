@@ -17,7 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PRIVATE_FILES = [ROOT / "data" / "local" / "eval" / "questions_whatsapp_v1.jsonl",
-                 ROOT / "data" / "local" / "eval" / "backlog_modules.jsonl"]
+                 ROOT / "data" / "local" / "eval" / "backlog_modules.jsonl",
+                 ROOT / "data" / "local" / "eval" / "questions_holdout_whatsapp_v1.jsonl"]
 
 
 def tracked_files() -> list[str] | None:

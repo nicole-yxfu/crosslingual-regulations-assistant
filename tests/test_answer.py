@@ -159,5 +159,28 @@ class Judge(unittest.TestCase):
         self.assertTrue(all(r["output"]["answerable"] for _, r in first))
 
 
+class ContentFilter(unittest.TestCase):
+    """Azure refuses some real questions (e.g. mentioning illness): no crash, a recorded fallback."""
+
+    class Filtering(FakeLLM):
+        def chat(self, system, user, effort="low", schema=None):
+            import llm as L
+            raise L.ContentFiltered("content_filter")
+
+    def test_answer_is_recorded_as_blocked(self):
+        pub, loc = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        with mock.patch.object(A, "ANSWERS", pub), mock.patch.object(A, "LOCAL_ANSWERS", loc):
+            rows, new = A.answer_all([q("q1")], CORPUS, {("q1", "en"): ["po_msc_cl_2024:§19:Abs2"]},
+                                     self.Filtering({}), closed_book=False)
+        self.assertTrue(rows[0]["content_filtered"])
+        self.assertFalse(rows[0]["output"]["answerable"])
+
+    def test_translation_falls_back_to_the_question(self):
+        import translate as T
+        out, new = T.translate_questions([q("q1")], "plain", self.Filtering({}), {}, [])
+        self.assertEqual(out[("q1", "en")], "question q1")
+        self.assertTrue(new[0]["content_filtered"])
+
+
 if __name__ == "__main__":
     unittest.main()

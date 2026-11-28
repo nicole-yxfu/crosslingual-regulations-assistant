@@ -17,6 +17,7 @@ judge checked against hand labels. An agent comes next.
 | Data | 104 questions × zh / en / de, each labelled with the Absatz IDs that answer it: 78 synthetic (public) + 26 real questions from the program's WhatsApp groups (private, aggregate numbers only). Frozen and tagged before any retrieval result |
 | Best result | Retrieval: **Recall@5 0.789** (BGE-M3 + bge-reranker-v2-m3 scoring with the German translation, after rule-based version and program filters; translate + BM25: 0.363). Answers: **83 % of answerable questions get a cited answer with the right main conclusion**, refusals 97–100 %, closed-book control refuses 95 % and cites wrongly |
 | Findings | Dense retrieval shows no cross-lingual gap (zh / en / de 0.66 / 0.68 / 0.66) · equal-weight RRF fusion with BM25 *hurts* (0.574 vs 0.667) · the top error was the same § of the wrong program (42 % of top-5 slots), fixed by a rule-based program filter with no losses · remaining errors: multi-step questions and the unofficial guide outranking the statute |
+| Holdout | 40 real questions never used before, frozen (hash committed) and run once: 75 % right main conclusions (n = 20, CI 53–89 %), 90 % of real refusal questions refused |
 | Method | Gold labels frozen first; dev / test split with no shared evidence; comparisons fixed in advance, exact McNemar per language; post-hoc decisions labelled as such; per-type error analysis |
 | Engineering | Hand-written BM25; sentence-transformers (BGE-M3, bge-reranker-v2-m3) with self-tests against silent NaN; Azure OpenAI gpt-5.4-mini translations, cached and committed (≈ $0.16 total); rule-based version selection (§ 30 transition rules, never the LLM); GitHub Actions CI; a test that keeps private data out of git |
 
@@ -411,6 +412,43 @@ How answers handle tiers is left to the prompt (binding regulation > exam-office
 The 100 % for answered version questions is by construction: the version filter
 removes the other PO before retrieval, so the model never sees it. The plan's target
 (≥ 80 % for version and source-conflict questions) is met by mini and gpt-5.4.
+
+## Holdout: real questions the system had never seen
+
+Several design choices above were made after looking at test results (program
+filter, r2). To check the final system on questions that influenced nothing, a
+second set of real questions was taken from the program's WhatsApp groups: 436
+messages never used before were screened, **20 answerable and 20 refusal
+questions** kept (original wording, names replaced), gold labelled from the corpus
+without running the system, reviewed by the author as a whole, and frozen before
+any answer existed — the questions stay private; their SHA-256 is committed in
+[`data/eval/holdout_v1.sha256.json`](data/eval/holdout_v1.sha256.json) (tag
+`holdout-v1`). The frozen system (r2, gpt-5.4-mini) was then run once.
+
+| | holdout (real, unseen) | test: synthetic | test: WhatsApp |
+|---|---|---|---|
+| right main conclusion (judge v1) | **75 %** (15/20; 95 % CI 53–89 %) | 89 % | 67 % |
+| gold passage cited (answered) | 82 % | — | — |
+| real refusal questions refused | 90 % (18/20) | — | — |
+| false refusals | 3/20, all with the gold passage not retrieved | — | — |
+
+The holdout lands between the synthetic and the WhatsApp test questions, so the
+test numbers do not look badly inflated — but 20 questions leave a wide interval.
+
+Two things only real questions showed:
+
+- **Azure's content filter** refused to translate two questions as "self-harm,
+  medium" — a student asking whether one can hand in a blank exam when it feels
+  overwhelming, and one asking for an extension after weeks of illness. The first
+  run crashed on them. Filtered calls now raise `ContentFiltered`; a filtered
+  translation falls back to the question as asked, a filtered answer is recorded as
+  not answered and reported separately (only the error path changed; the frozen
+  questions did not). Here the answers themselves were not filtered.
+- **Two refusal labels were wrong.** For two "refusal" questions (auditing a course
+  without an exam; re-registering for an exam) the student guide partly answers
+  them ("course registration is not binding"); the labelling had searched the PO and
+  the exam-office page but missed the guide. The frozen labels stay as they are;
+  without these two, real refusals were refused 18 of 18.
 
 ## Findings so far
 

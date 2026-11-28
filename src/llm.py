@@ -26,6 +26,11 @@ DEFAULT_PRICE_IN, DEFAULT_PRICE_OUT = 0.75, 4.50  # USD per 1M tokens, unverifie
 PRICES = {"gpt-5.4-nano": (0.20, 1.25), "gpt-5.4-mini": (0.75, 4.50), "gpt-5.4": (2.50, 15.00)}
 
 
+class ContentFiltered(Exception):
+    """Azure's content filter refused the prompt (HTTP 400, code content_filter).
+    Not retried: the same prompt is refused again. Callers decide on a fallback."""
+
+
 def prices(deployment: str, env: dict | None = None) -> tuple[float, float]:
     """(input, output) price per 1M tokens: LLM_PRICE_IN / _OUT override, else PRICES, else mini."""
     env = env or {}
@@ -116,6 +121,8 @@ class LLM:
             except RateLimitError:
                 pass
             except APIStatusError as e:
+                if e.status_code == 400 and "content_filter" in str(e):
+                    raise ContentFiltered(str(e)[:300]) from e
                 if e.status_code < 500:
                     raise
             except APIConnectionError:
