@@ -14,6 +14,9 @@
 | quotes found verbatim in the cited chunk | 0.919 (374/407) | 0.952 (140/147) | 0.884 (122/138) | 0.918 (112/122) | 0.919 (285/310) | 0.918 (89/97) |
 | fabricated § (citations) | 0.000 (0/407) | 0.000 (0/147) | 0.000 (0/138) | 0.000 (0/122) | 0.000 (0/310) | 0.000 (0/97) |
 | answer in the question's language (non-empty answers) | 0.986 (290/294) | 0.959 (94/98) | 1.000 (98/98) | 1.000 (98/98) | 0.987 (225/228) | 0.985 (65/66) |
+| version questions: cite only the applicable PO (W5) | 0.818 (27/33) | 0.818 (9/11) | 0.818 (9/11) | 0.818 (9/11) | 0.818 (27/33) | – |
+| source conflicts: follow the binding PO (W5) | 1.000 (18/18) | 1.000 (6/6) | 1.000 (6/6) | 1.000 (6/6) | 1.000 (18/18) | – |
+| source conflicts: name the guide / outdated rule (W5, keywords) | 0.889 (16/18) | 0.833 (5/6) | 1.000 (6/6) | 0.833 (5/6) | 0.889 (16/18) | – |
 | German quotation inside the answer text (zh/en; rule 2) | 0.092 (18/196) | 0.122 (12/98) | 0.061 (6/98) | – | 0.099 (15/152) | 0.068 (3/44) |
 
 By question type (answerable types: gold cited among answered; refusal: refused):
@@ -26,6 +29,6 @@ By question type (answerable types: gold cited among answered; refusal: refused)
 | source_conflict | 18 | 0.000 (0/18) | 1.000 (18/18) |
 | version | 33 | 0.182 (6/33) | 1.000 (27/27) |
 
-Cost: 739881 prompt + 100280 completion tokens ≈ $1.006 ($0.0034 per answer, prices 0.75/4.5 USD per 1M, unverified). Latency p50 2.4 s (cached answers keep their original latency).
+Cost: 739881 prompt + 100280 completion tokens ≈ $1.006 ($0.0034 per answer, list prices 0.75/4.5 USD per 1M, Azure unverified). Latency p50 2.4 s (cached answers keep their original latency).
 
 whatsapp_group: questions kept out of this repository; aggregate numbers only.

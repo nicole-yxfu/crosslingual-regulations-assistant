@@ -93,6 +93,7 @@ class BgeM3:
         texts = [chunk_text(c) for c in chunks]
         self.model = SentenceTransformer(self.MODEL)
         key = hashlib.sha256("\x00".join(texts).encode()).hexdigest()[:16]
+        self.key = key                      # identifies the corpus version (used by the Qdrant collection name)
         path = CACHE / f"bge_m3_{key}.npy"
         if path.exists():
             self.emb = np.load(path)
@@ -221,6 +222,29 @@ class Reranker:
         s = self.scores(score_query or original or query, [self.text[c] for c in cands])
         order = sorted(zip(cands, s.tolist()), key=lambda x: -x[1])
         return order[:k]
+
+
+# Source tiers (W5). Rule fixed on 2026-11-28 before any result with it: among the
+# top 5 at most 1, among the top 10 at most 2 passages that are not binding regulation
+# (exam-office page, student guide). Error analysis had shown the guide / FAQ ranked
+# first for 43 % of the misses; the guide is not removed, because source-conflict
+# questions need it. No parameter was tuned.
+TIER_CAPS = ((5, 1), (10, 2))
+
+
+def tier_cap(ranking: list[str], is_regulation, caps=TIER_CAPS) -> list[str]:
+    """Stable re-ranking: lower-tier passages beyond the caps move down behind
+    regulation passages; their order among themselves is kept. If too few
+    regulation passages are left, the remaining ones fill up as before."""
+    out, rest = [], list(ranking)
+    while rest:
+        pos = len(out) + 1
+        lower = sum(not is_regulation(c) for c in out)
+        room = all(lower + 1 <= cap for n, cap in caps if pos <= n)
+        pick = next((c for c in rest if room or is_regulation(c)), rest[0])
+        rest.remove(pick)
+        out.append(pick)
+    return out
 
 
 RETRIEVERS = {"bm25": BM25, "bge_m3": BgeM3}

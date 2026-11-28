@@ -7,3 +7,5 @@ numpy==2.2.6
 openai==2.41.1
 # answer evaluation (src/eval_answer.py: language of the answer)
 langdetect==1.0.9
+# vector store (src/vector_store.py, embedded Qdrant)
+qdrant-client==1.19.1

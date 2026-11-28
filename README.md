@@ -367,6 +367,51 @@ Caveats: one run per configuration (on dev, rewording one sentence moved false
 refusals by one question); the three language versions of a question are not
 independent; the human check covers 20 Chinese answers only.
 
+## Version and source tiers (W5)
+
+**Vector store with metadata filters.** [`src/vector_store.py`](src/vector_store.py) puts the
+BGE-M3 vectors into Qdrant (embedded: a local folder, no server) with the document,
+program and "transition rule" flag as payload. The rule-based filters become payload
+filters: *program is msc_cl or all*, and *not the other CL PO version, except PO 2024
+§ 30*. Checks: on the real corpus the payload filter selects exactly the chunks the
+rules allow (20 combinations of enrollment, switch, program and evaluation date,
+[`tests/test_vector_store.py`](tests/test_vector_store.py), runs in CI); with real
+vectors, Qdrant returns the same top 20 in the same order as brute force for all
+348 question rows ([`scripts/check_qdrant.py`](scripts/check_qdrant.py); scores differ
+by < 1e-6). At 561 chunks numpy is faster (0.25 ms vs. 8 ms per query); the embedded
+mode searches exhaustively and ignores payload indexes, so nothing here says how a
+Qdrant server's HNSW index would do. Qdrant is here for filters as data and for
+growth, not for speed.
+
+**Source tiers: a null result.** The error analysis had the student guide and the
+exam-office FAQ ranked first for 43 % of the misses. A rule fixed before running it
+(at most 1 non-regulation passage in the top 5, at most 2 in the top 10,
+`retrieval.tier_cap`) changes little: Recall@5 0.789 → 0.802, Recall@10 0.865 → 0.857
+(dev: 0.515 → 0.545 / unchanged). The answer model reads 10 passages, so the cap is
+not used. The crowding had mostly been fixed by r2 already — the guide is English,
+and English questions matched it; scored against the German translation, the
+statute moves up:
+
+| retrieval (test) | share of top-5 slots not binding regulation | ranked first |
+|---|---|---|
+| r1: reranker scores with the question as asked | 42 % | 39 % |
+| r2: reranker scores with the German translation | 21 % | 17 % |
+| r2 + tier cap | 12 % | 17 % |
+
+How answers handle tiers is left to the prompt (binding regulation > exam-office page
+> guide; follow the regulation and point out the contradiction). Test split, r2:
+
+| answers (test, r2) | nano | mini | gpt-5.4 |
+|---|---|---|---|
+| version questions: cite only the applicable PO (refusals count as failures) | 61 % | 82 % | 88 % |
+| — among answered version questions | 100 % | 100 % | 100 % |
+| source conflicts: answer follows the binding PO | 83 % | 100 % | 100 % |
+| source conflicts: names the guide / outdated rule (keywords, spot-read) | 78 % | 89 % | 100 % |
+
+The 100 % for answered version questions is by construction: the version filter
+removes the other PO before retrieval, so the model never sees it. The plan's target
+(≥ 80 % for version and source-conflict questions) is met by mini and gpt-5.4.
+
 ## Findings so far
 
 - **The table of contents is not reliable.** The 2024 PO's TOC still lists
@@ -391,9 +436,11 @@ independent; the human check covers 20 Chinese answers only.
   analysis, program filter, reranker.
 - **W4** (done): cited answers with refusal, closed-book control, LLM judge with a
   human check, retrieval r2, model-size comparison (nano / mini / full).
-- **Next**: source tiers (the guide / FAQ ranked first is the main remaining error);
-  multi-query retrieval for multi-step questions; vector database with metadata
-  filters; agent with tools and an MCP server; FastAPI + Docker; Azure deployment.
+- **W5** (done): Qdrant with payload filters (identical to brute force), source-tier
+  rule (null result, reported), version / source-conflict answer metrics.
+- **Next**: multi-step questions (the main remaining error: 55 % have every needed
+  Absatz cited) with an agent that can search more than once, tools exposed as an
+  MCP server; FastAPI + Docker; Azure deployment.
 
 ## License
 

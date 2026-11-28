@@ -14,6 +14,9 @@
 | quotes found verbatim in the cited chunk | 0.953 (264/277) | 0.927 (89/96) | 0.977 (86/88) | 0.957 (89/93) | 0.955 (211/221) | 0.946 (53/56) |
 | fabricated § (citations) | 0.000 (0/277) | 0.000 (0/96) | 0.000 (0/88) | 0.000 (0/93) | 0.000 (0/221) | 0.000 (0/56) |
 | answer in the question's language (non-empty answers) | 0.986 (288/292) | 0.969 (94/97) | 0.990 (97/98) | 1.000 (97/97) | 0.982 (224/228) | 1.000 (64/64) |
+| version questions: cite only the applicable PO (W5) | 0.606 (20/33) | 0.636 (7/11) | 0.727 (8/11) | 0.455 (5/11) | 0.606 (20/33) | – |
+| source conflicts: follow the binding PO (W5) | 0.833 (15/18) | 0.833 (5/6) | 0.667 (4/6) | 1.000 (6/6) | 0.833 (15/18) | – |
+| source conflicts: name the guide / outdated rule (W5, keywords) | 0.778 (14/18) | 0.667 (4/6) | 0.667 (4/6) | 1.000 (6/6) | 0.778 (14/18) | – |
 | German quotation inside the answer text (zh/en; rule 2) | 0.112 (22/196) | 0.092 (9/98) | 0.133 (13/98) | – | 0.125 (19/152) | 0.068 (3/44) |
 
 By question type (answerable types: gold cited among answered; refusal: refused):

@@ -282,5 +282,24 @@ class RerankerCache(unittest.TestCase):
             r.search("q", k=2)
 
 
+class TierCap(unittest.TestCase):
+    def reg(self, c):
+        return c.startswith("po")
+
+    def test_caps_lower_tiers_and_keeps_order(self):
+        ranking = ["g1", "g2", "po1", "f1", "po2", "po3", "g3", "po4", "po5", "po6", "po7", "po8"]
+        out = R.tier_cap(ranking, self.reg)
+        self.assertEqual(out[:5], ["g1", "po1", "po2", "po3", "po4"])        # 1 lower-tier in top 5
+        self.assertEqual(sum(not self.reg(c) for c in out[:10]), 2)          # 2 in top 10
+        self.assertEqual([c for c in out if not self.reg(c)], ["g1", "g2", "f1", "g3"])
+        self.assertEqual(sorted(out), sorted(ranking))
+
+    def test_fills_with_lower_tiers_when_regulation_runs_out(self):
+        self.assertEqual(R.tier_cap(["g1", "g2", "po1", "g3"], self.reg), ["g1", "po1", "g2", "g3"])
+
+    def test_regulation_only_ranking_is_unchanged(self):
+        self.assertEqual(R.tier_cap(["po3", "po1", "po2"], self.reg), ["po3", "po1", "po2"])
+
+
 if __name__ == "__main__":
     unittest.main()

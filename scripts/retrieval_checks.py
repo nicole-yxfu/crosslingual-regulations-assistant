@@ -15,6 +15,8 @@
    pairs; with the German translation as its query the pair is monolingual.
      rerank by translation         BGE-M3 top 20 (original question), scored with the translation
      rerank by translation, union  union candidates, scored with the translation
+4. Source tiers (W5, rule fixed before this run, see retrieval.TIER_CAPS):
+     rerank by translation + tier cap   at most 1 non-regulation passage in the top 5, 2 in the top 10
 
 Exploratory: added after the test results were known, so the numbers are not a
 pre-registered comparison. Same filters as the main setting.
@@ -34,7 +36,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import evaluate as E  # noqa: E402
 from eval_questions import default_question_files  # noqa: E402
 from llm import DEFAULT_DEPLOYMENT, load_env  # noqa: E402
-from retrieval import BgeM3, Reranker, load_chunks, rrf  # noqa: E402
+from retrieval import BgeM3, Reranker, load_chunks, rrf, tier_cap  # noqa: E402
 from translate import load_translations  # noqa: E402
 
 KS = (5, 8, 10, 20)
@@ -55,6 +57,7 @@ def main(argv: list[str]) -> int:
     chunks = load_chunks()
     allowed = {(q["qid"], q["lang"]): E.allowed_ids(q, chunks, E.EVAL_AS_OF, True, args.program) for q in questions}
 
+    tier = {c["chunk_id"]: c.get("source_tier") for c in chunks}
     dense = BgeM3(chunks)
     lists = {}
     for q in questions:
@@ -75,6 +78,8 @@ def main(argv: list[str]) -> int:
                                    ("rerank by translation, union", union, trans[key])):
             s = rr.scores(query, [rr.text[c] for c in cands])
             lists[key][name] = [c for c, _ in sorted(zip(cands, s.tolist()), key=lambda x: -x[1])]
+        lists[key]["rerank by translation + tier cap"] = tier_cap(lists[key]["rerank by translation"],
+                                                                 lambda c: tier[c] == "regulation")
 
     names = list(next(iter(lists.values())))
     hit = {n: {k: {key: E.is_hit(lists[key][n][:k], q["gold_chunk_ids"], q["gold_match"])
@@ -100,6 +105,13 @@ def main(argv: list[str]) -> int:
     for g, keys in sorted(by.items()):
         cells = [f"{r([hit[n][5][k] for k in keys])} / {r([hit[n][10][k] for k in keys])}" for n in names]
         out.append(f"| {g[1]} | {len(keys)} | " + " | ".join(cells) + " |")
+
+    out += ["", "## Share of the top 5 that is not binding regulation (exam-office page, student guide)", "",
+            "| config | lower-tier share of top-5 slots | ranked first |", "|---|---|---|"]
+    for n in names:
+        slots = [tier[c] != "regulation" for key in lists for c in lists[key][n][:5]]
+        first = [tier[lists[key][n][0]] != "regulation" for key in lists if lists[key][n]]
+        out.append(f"| {n} | {r(slots)} | {r(first)} |")
 
     base = hit["rerank (v0.1 best)"][5]
     out += ["", "## Exact McNemar at k = 5 against the v0.1 best (per language)", "",

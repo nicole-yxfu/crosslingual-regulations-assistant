@@ -42,6 +42,9 @@ from llm import DEFAULT_DEPLOYMENT, load_env, prices
 from versions import PO_2017, PO_2024, get_applicable_po
 
 LANG_ORDER = ["zh", "en", "de"]
+# W5 source-conflict check: does the answer name the unofficial / outdated source? (keyword
+# heuristic, spot-read; the reference answers say the guide follows PO 2017)
+NAMES_CONFLICT = re.compile(r"指南|学长|guide|Leitfaden|outdated|veraltet|überholt|older|旧|2017|2020", re.I)
 CITE_RE = re.compile(r"§\s*(\d+)\s*(?:Abs(?:atz|\.)?\s*(\d+))?", re.I)
 
 
@@ -168,6 +171,14 @@ def score(row: dict, q: dict, corpus: dict[str, dict], addendum: frozenset[str] 
             "german_quote_in_answer": (copies_passage(out["answer"], [corpus[c]["text"] for c in row["retrieved"]
                                                                       if c in corpus])
                                        if q["lang"] != "de" and row["mode"] == "open" else None),
+            # W5: version questions cite only the applicable PO (the other version may appear only as
+            # PO 2024 § 30); source-conflict questions follow the binding PO and name the other source
+            "version_ok": (not refused and not any(c and c.split(":")[0] in (PO_2017, PO_2024) and
+                                                   c.split(":")[0] != applicable and not c.startswith(f"{PO_2024}:§30")
+                                                   for c in cited)) if q["type"] == "version" else None,
+            "follows_po": (not refused and any(c and c.startswith(applicable + ":") for c in cited))
+            if q["type"] == "source_conflict" else None,
+            "names_conflict": bool(NAMES_CONFLICT.search(out["answer"])) if q["type"] == "source_conflict" else None,
             "tokens": (row["prompt_tokens"], row["completion_tokens"]), "latency_s": row["latency_s"]}
 
 
@@ -198,6 +209,12 @@ def metric_rows(scored: list[dict]) -> dict[str, str]:
                                         + [False] * sum(s["n_cited"] - s["fabricated"] for s in answered)),
         "answer in the question's language (non-empty answers)": rate([s["lang_ok"] for s in scored
                                                                       if s["lang_ok"] is not None]),
+        "version questions: cite only the applicable PO (W5)": rate(
+            [s["version_ok"] for s in scored if s.get("version_ok") is not None]),
+        "source conflicts: follow the binding PO (W5)": rate(
+            [s["follows_po"] for s in scored if s.get("follows_po") is not None]),
+        "source conflicts: name the guide / outdated rule (W5, keywords)": rate(
+            [s["names_conflict"] for s in scored if s.get("names_conflict") is not None]),
         "German quotation inside the answer text (zh/en; rule 2)": rate(
             [s["german_quote_in_answer"] for s in scored if s.get("german_quote_in_answer") is not None]),
     }
