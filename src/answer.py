@@ -47,8 +47,14 @@ ROOT = Path(__file__).resolve().parent.parent
 ANSWERS = ROOT / "results" / "answers"
 LOCAL_ANSWERS = ROOT / "data" / "local" / "answers"
 RETRIEVAL_CACHE = ROOT / "data" / "processed" / "cache" / "answer_retrieval.json"
-K = 5
 PROGRAM = "msc_cl"
+# r1: the v0.1 best setting (BGE-M3 top 20 -> reranker scored with the question as asked, 5 passages).
+# r2 (2026-11-26): the reranker scores with the German glossary translation of the question
+#     (monolingual pairs; Recall@5 0.717 -> 0.789 on test, exploratory, dev unchanged) and
+#     the answer model gets 10 passages (Recall@10 0.865). Fixed values, nothing tuned.
+RETRIEVAL_CONFIGS = {"r1": {"k": 5, "score_with": "question"}, "r2": {"k": 10, "score_with": "translation"}}
+DEFAULT_RETRIEVAL = "r2"
+K = RETRIEVAL_CONFIGS["r1"]["k"]
 LANG_NAMES = {"zh": "Chinese", "en": "English", "de": "German"}
 TIER_LABELS = {
     "regulation": "binding regulation",
@@ -132,33 +138,44 @@ def prompt_hash(system: str, user: str) -> str:
 
 # ---------------------------------------------------------------- retrieval
 
-def retrieval_key(q: dict) -> str:
-    sig = json.dumps([q["qid"], q["lang"], q["text"], q["enrollment_date"], q["switched_to_new_po"],
-                      PROGRAM, K, "bge-m3+bge-reranker-v2-m3@20", EVAL_AS_OF.isoformat()], ensure_ascii=False)
-    return hashlib.sha256(sig.encode()).hexdigest()[:16]
+def retrieval_key(q: dict, config: str = "r1") -> str:
+    base = [q["qid"], q["lang"], q["text"], q["enrollment_date"], q["switched_to_new_po"], PROGRAM]
+    if config == "r1":   # unchanged signature, so the r1 cache stays valid
+        sig = base + [K, "bge-m3+bge-reranker-v2-m3@20", EVAL_AS_OF.isoformat()]
+    else:
+        sig = base + [config, RETRIEVAL_CONFIGS[config], "bge-m3+bge-reranker-v2-m3@20", EVAL_AS_OF.isoformat()]
+    return hashlib.sha256(json.dumps(sig, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
-def retrieve(questions: list[dict], chunks: list[dict]) -> dict[tuple[str, str], list[str]]:
-    """Top-K chunk ids per question, best v0.1 setting. Cached on disk (no question text in it)."""
+def retrieve(questions: list[dict], chunks: list[dict], config: str = DEFAULT_RETRIEVAL) -> dict[tuple[str, str], list[str]]:
+    """Top-k chunk ids per question for a retrieval config (r1 / r2). Cached on disk (no question text in it)."""
+    cfg = RETRIEVAL_CONFIGS[config]
     cache = json.loads(RETRIEVAL_CACHE.read_text(encoding="utf-8")) if RETRIEVAL_CACHE.exists() else {}
-    todo = [q for q in questions if retrieval_key(q) not in cache]
+    todo = [q for q in questions if retrieval_key(q, config) not in cache]
     if todo:
         from retrieval import BgeM3, Reranker
 
+        score_query = {(q["qid"], q["lang"]): q["text"] for q in todo}
+        if cfg["score_with"] == "translation":
+            from llm import DEFAULT_DEPLOYMENT
+            from translate import load_translations
+            score_query = load_translations(DEFAULT_DEPLOYMENT, "glossary", todo)   # German stays as asked
         dense = BgeM3(chunks)
-        allowed = {retrieval_key(q): allowed_ids(q, chunks, EVAL_AS_OF, True, PROGRAM) for q in todo}
+        allowed = {retrieval_key(q, config): allowed_ids(q, chunks, EVAL_AS_OF, True, PROGRAM) for q in todo}
         for q in todo:                       # encode every query first, then free BGE-M3 (8 GB machine)
             dense.encode_query(q["text"])
         dense.unload()
         rerank = Reranker(dense, chunks)
         for n, q in enumerate(todo, 1):
-            key = retrieval_key(q)
-            cache[key] = [cid for cid, _ in rerank.search(q["text"], k=K, allowed=allowed[key])]
+            key = retrieval_key(q, config)
+            top = rerank.search(q["text"], k=cfg["k"], allowed=allowed[key],
+                                score_query=score_query[(q["qid"], q["lang"])])
+            cache[key] = [cid for cid, _ in top]
             if n % 50 == 0:
                 print(f"  retrieved {n}/{len(todo)}", flush=True)
         RETRIEVAL_CACHE.parent.mkdir(parents=True, exist_ok=True)
         RETRIEVAL_CACHE.write_text(json.dumps(cache), encoding="utf-8")
-    return {(q["qid"], q["lang"]): cache[retrieval_key(q)] for q in questions}
+    return {(q["qid"], q["lang"]): cache[retrieval_key(q, config)] for q in questions}
 
 
 # ---------------------------------------------------------------- answers
@@ -227,6 +244,7 @@ def main(argv: list[str]) -> int:
     r.add_argument("--closed-book", action="store_true")
     r.add_argument("--limit", type=int, default=None, help="first N questions only (smoke test)")
     r.add_argument("--allow-drafts", action="store_true", help="pipeline check before the review is done")
+    r.add_argument("--retrieval", choices=sorted(RETRIEVAL_CONFIGS), default=DEFAULT_RETRIEVAL)
     s = sub.add_parser("show")
     s.add_argument("qid")
     s.add_argument("lang")
@@ -256,7 +274,7 @@ def main(argv: list[str]) -> int:
 
     questions = load_split(args.split, args.allow_drafts)[: args.limit]
     llm = LLM.from_env()
-    retrieved = None if args.closed_book else retrieve(questions, chunks)
+    retrieved = None if args.closed_book else retrieve(questions, chunks, args.retrieval)
     rows, new = answer_all(questions, chunks_by_id, retrieved, llm, args.closed_book)
     refused = sum(not r["output"]["answerable"] for r in rows)
     print(f"{len(rows)} answers ({new} new, {refused} refusals) | {llm.usage}")

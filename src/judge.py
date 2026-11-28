@@ -41,7 +41,16 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from answer import ANSWERS, LOCAL_ANSWERS, build_prompt, load_answers, load_split, prompt_hash, retrieve
+from answer import (
+    ANSWERS,
+    DEFAULT_RETRIEVAL,
+    LOCAL_ANSWERS,
+    build_prompt,
+    load_answers,
+    load_split,
+    prompt_hash,
+    retrieve,
+)
 from eval_questions import is_private
 from llm import DEFAULT_DEPLOYMENT, load_env
 
@@ -85,13 +94,13 @@ JUDGE_SCHEMA = {
 }
 
 
-def current_answers(split: str) -> list[tuple[dict, dict]]:
+def current_answers(split: str, retrieval: str = DEFAULT_RETRIEVAL) -> list[tuple[dict, dict]]:
     """(question, answer row) for the answers made with the current prompt."""
     from retrieval import load_chunks
 
     chunks = {c["chunk_id"]: c for c in load_chunks()}
     questions = load_split(split)
-    retrieved = retrieve(questions, list(chunks.values()))
+    retrieved = retrieve(questions, list(chunks.values()), retrieval)
     deployment = load_env().get("AZURE_OPENAI_DEPLOYMENT", DEFAULT_DEPLOYMENT)
     cache = load_answers(deployment, "open")
     out = []
@@ -180,10 +189,13 @@ def main(argv: list[str]) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("sheet")
     s.add_argument("--split", default="test")
+    s.add_argument("--retrieval", default="r1", help="the human labels were made on r1 answers")
     i = sub.add_parser("import")
     i.add_argument("--split", default="test", help="the split the sheet was drawn from")
+    i.add_argument("--retrieval", default="r1")
     r = sub.add_parser("run")
     r.add_argument("--split", default="test")
+    r.add_argument("--retrieval", default=DEFAULT_RETRIEVAL)
     r.add_argument("--judge", required=True, help="Azure deployment name of the judge model")
     r.add_argument("--version", default=JUDGE_VERSION, choices=sorted(JUDGE_PROMPTS))
     a = sub.add_parser("agree")
@@ -197,7 +209,7 @@ def main(argv: list[str]) -> int:
     if args.cmd == "sheet":
         if SHEET.exists():
             raise SystemExit(f"{SHEET} exists: import it or move it first")
-        picked = sample(current_answers(args.split))
+        picked = sample(current_answers(args.split, args.retrieval))
         SHEET.parent.mkdir(parents=True, exist_ok=True)
         cols = ["qid", "lang", "type", "question", "answer", "reference_answer", "correct", "comment", "citations"]
         with SHEET.open("w", encoding="utf-8-sig", newline="") as f:
@@ -219,7 +231,7 @@ def main(argv: list[str]) -> int:
         if bad:
             raise SystemExit(f"fill `correct` (yes / partial / no) for: {bad}")
         questions = {(q["qid"], q["lang"]): q for q in load_split(args.split)}
-        pairs = dict(((q["qid"], q["lang"]), row) for q, row in current_answers(args.split))
+        pairs = dict(((q["qid"], q["lang"]), row) for q, row in current_answers(args.split, args.retrieval))
         out = {False: [], True: []}
         for r in rows:
             key = (r["qid"], r["lang"])
@@ -243,7 +255,7 @@ def main(argv: list[str]) -> int:
         llm.deployment = args.judge
         done = load_judgements(args.judge, args.version)
         new = 0
-        for q, row in current_answers(args.split):
+        for q, row in current_answers(args.split, args.retrieval):
             if q["type"] == "refusal" or not row["output"]["answerable"]:
                 continue
             h = answer_hash(row)

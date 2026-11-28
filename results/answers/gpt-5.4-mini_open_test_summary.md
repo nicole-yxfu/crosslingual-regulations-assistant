@@ -1,4 +1,4 @@
-# Answers: gpt-5.4-mini, open book, test split
+# Answers: gpt-5.4-mini, open book, retrieval r1, test split
 
 294 answers.
 
@@ -13,7 +13,8 @@
 | answered without any citation | 0.000 (0/201) | 0.000 (0/70) | 0.000 (0/64) | 0.000 (0/67) | 0.000 (0/159) | 0.000 (0/42) |
 | quotes found verbatim in the cited chunk | 0.936 (308/329) | 0.917 (110/120) | 0.950 (95/100) | 0.945 (103/109) | 0.933 (237/254) | 0.947 (71/75) |
 | fabricated § (citations) | 0.000 (0/329) | 0.000 (0/120) | 0.000 (0/100) | 0.000 (0/109) | 0.000 (0/254) | 0.000 (0/75) |
-| answer in the question's language (non-empty answers) | 0.990 (291/294) | 0.969 (95/98) | 1.000 (98/98) | 1.000 (98/98) | 0.987 (225/228) | 1.000 (66/66) |
+| answer in the question's language (non-empty answers) | 0.997 (293/294) | 0.990 (97/98) | 1.000 (98/98) | 1.000 (98/98) | 0.996 (227/228) | 1.000 (66/66) |
+| German quotation inside the answer text (zh/en; rule 2) | 0.092 (18/196) | 0.112 (11/98) | 0.071 (7/98) | – | 0.099 (15/152) | 0.068 (3/44) |
 
 By question type (answerable types: gold cited among answered; refusal: refused):
 

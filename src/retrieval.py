@@ -211,11 +211,14 @@ class Reranker:
             if not s[0] > s[1]:
                 raise RuntimeError(f"reranker self-test failed on {query!r}: {s.tolist()}")
 
-    def search(self, query: str, k: int = 5, allowed: set[str] | None = None, original: str | None = None):
+    def search(self, query: str, k: int = 5, allowed: set[str] | None = None, original: str | None = None,
+               score_query: str | None = None):
+        """Candidates from the first stage (with `original` or `query`); scored with
+        `score_query` if given, e.g. the German translation of the question."""
         cands = [cid for cid, _ in self.first.search(original or query, k=self.depth, allowed=allowed)]
         if not cands:
             return []
-        s = self.scores(original or query, [self.text[c] for c in cands])
+        s = self.scores(score_query or original or query, [self.text[c] for c in cands])
         order = sorted(zip(cands, s.tolist()), key=lambda x: -x[1])
         return order[:k]
 

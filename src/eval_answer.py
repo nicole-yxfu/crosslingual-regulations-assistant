@@ -72,6 +72,29 @@ def parse_citation(citation: str, applicable: str, corpus: dict[str, dict]) -> t
 CITATION_NOISE = re.compile(r"§+\s*\d+[a-z]?(\s*Abs(atz|\.)?\s*\d+)?(\s*Satz\s*\d+)?|PO M\.\s*Sc\.\s*CL\s*\d{4}|\bPO\b")
 
 
+QUOTED = re.compile(r"[„“”\"«»‚‘’'「『]([^„“”\"«»‚‘’'」』]{12,})[“”\"«»‘’'」』]")
+
+
+def copies_passage(answer: str, passages: list[str], n: int = 6) -> bool:
+    """Does the answer text contain >= n consecutive words copied from a passage?
+    Rule 2 keeps German quotations out of `answer` (they belong in `citations`)."""
+    words = re.findall(r"[A-Za-zÄÖÜäöüß0-9][\w\-]*", answer)
+    hay = " ".join(norm(" ".join(re.findall(r"[A-Za-zÄÖÜäöüß0-9][\w\-]*", p))) for p in passages)
+    return any(norm(" ".join(words[i:i + n])) in hay for i in range(len(words) - n + 1))
+
+
+def _lang_en_de(text: str) -> str | None:
+    from langdetect import DetectorFactory, detect_langs
+    from langdetect.lang_detect_exception import LangDetectException
+
+    DetectorFactory.seed = 0
+    try:
+        probs = {p.lang: p.prob for p in detect_langs(text)}
+    except LangDetectException:
+        return None
+    return max(("en", "de"), key=lambda lang: probs.get(lang, 0.0)) if {"en", "de"} & set(probs) else None
+
+
 def detect_lang(text: str) -> str | None:
     """zh / en / de of an answer. Chinese is decided by the share of CJK characters
     (langdetect calls short Chinese text Korean, and German terms in it German);
@@ -80,6 +103,7 @@ def detect_lang(text: str) -> str | None:
     from langdetect import DetectorFactory, detect_langs
     from langdetect.lang_detect_exception import LangDetectException
 
+    text = QUOTED.sub(" ", text)          # quotations are German by design; judge the answer's own words
     letters = [ch for ch in text if ch.isalpha()]
     if not letters:
         return None
@@ -141,6 +165,9 @@ def score(row: dict, q: dict, corpus: dict[str, dict], addendum: frozenset[str] 
             "gold_cited": gold_cited, "quote_ok": quote_ok, "fabricated": fabricated,
             # None when the answer text is empty (closed-book refusals often are)
             "lang_ok": (detect_lang(out["answer"]) == q["lang"]) if out["answer"].strip() else None,
+            "german_quote_in_answer": (copies_passage(out["answer"], [corpus[c]["text"] for c in row["retrieved"]
+                                                                      if c in corpus])
+                                       if q["lang"] != "de" and row["mode"] == "open" else None),
             "tokens": (row["prompt_tokens"], row["completion_tokens"]), "latency_s": row["latency_s"]}
 
 
@@ -171,6 +198,8 @@ def metric_rows(scored: list[dict]) -> dict[str, str]:
                                         + [False] * sum(s["n_cited"] - s["fabricated"] for s in answered)),
         "answer in the question's language (non-empty answers)": rate([s["lang_ok"] for s in scored
                                                                       if s["lang_ok"] is not None]),
+        "German quotation inside the answer text (zh/en; rule 2)": rate(
+            [s["german_quote_in_answer"] for s in scored if s.get("german_quote_in_answer") is not None]),
     }
 
 
@@ -213,18 +242,22 @@ def main(argv: list[str]) -> int:
     p.add_argument("--closed-book", action="store_true")
     p.add_argument("--deployment", default=None)
     p.add_argument("--allow-drafts", action="store_true")
+    p.add_argument("--retrieval", default=None, help="r1 or r2 (default: answer.py's default)")
     args = p.parse_args(argv)
     env = load_env()
     deployment = args.deployment or env.get("AZURE_OPENAI_DEPLOYMENT", DEFAULT_DEPLOYMENT)
     mode = "closed" if args.closed_book else "open"
-    from answer import build_prompt, prompt_hash, retrieve
+    from answer import DEFAULT_RETRIEVAL, build_prompt, prompt_hash, retrieve
     from retrieval import load_chunks
 
     questions = load_split(args.split, args.allow_drafts)
     corpus = load_corpus()
     answers = load_answers(deployment, mode)
     chunks_by_id = {c["chunk_id"]: c for c in load_chunks()}
-    retrieved = None if args.closed_book else retrieve(questions, list(chunks_by_id.values()))
+    retrieval = args.retrieval or DEFAULT_RETRIEVAL
+    retrieved = None if args.closed_book else retrieve(questions, list(chunks_by_id.values()), retrieval)
+    if not args.closed_book and retrieval != "r1":
+        mode = f"open-{retrieval}"
     scored, missing = [], []
     for q in questions:
         ids = None if args.closed_book else retrieved[(q["qid"], q["lang"])]
@@ -237,7 +270,8 @@ def main(argv: list[str]) -> int:
     if missing:
         raise SystemExit(f"{len(missing)} answers missing for the current prompt (e.g. {missing[:3]}): "
                          f"run src/answer.py run --split {args.split}" + (" --closed-book" if args.closed_book else ""))
-    title = f"Answers: {deployment}, {'closed book' if args.closed_book else 'open book'}, {args.split} split"
+    title = (f"Answers: {deployment}, "
+             f"{'closed book' if args.closed_book else f'open book, retrieval {retrieval}'}, {args.split} split")
     text = report(scored, title, float(env.get("LLM_PRICE_IN", DEFAULT_PRICE_IN)),
                   float(env.get("LLM_PRICE_OUT", DEFAULT_PRICE_OUT)))
     out = ANSWERS / f"{deployment}_{mode}_{args.split}_summary.md"

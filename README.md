@@ -6,15 +6,16 @@ retake a failed exam?") is answered by `§ 19 Abs. 2 PO M.Sc. CL 2024`, in legal
 German, in one of two PO versions, next to near-identical POs of other programs
 and an outdated student guide.
 
-**v0.1 (this release) measures retrieval:** which method finds the right § / Absatz
-across that language gap. Cited answers, refusal and an agent come next.
+**v0.1** measured retrieval: which method finds the right § / Absatz across that
+language gap. **W4** adds cited answers with refusal, measured by script plus an LLM
+judge checked against hand labels. An agent comes next.
 
 ## At a glance
 
 | | |
 |---|---|
 | Data | 104 questions × zh / en / de, each labelled with the Absatz IDs that answer it: 78 synthetic (public) + 26 real questions from the program's WhatsApp groups (private, aggregate numbers only). Frozen and tagged before any retrieval result |
-| Best result | **Recall@5 0.717**: BGE-M3 multilingual dense retrieval + bge-reranker-v2-m3, after rule-based version and program filters. Translating into German and using BM25 reaches 0.363 |
+| Best result | Retrieval: **Recall@5 0.789** (BGE-M3 + bge-reranker-v2-m3 scoring with the German translation, after rule-based version and program filters; translate + BM25: 0.363). Answers: **83 % of answerable questions get a cited answer with the right main conclusion**, refusals 97–100 %, closed-book control refuses 95 % and cites wrongly |
 | Findings | Dense retrieval shows no cross-lingual gap (zh / en / de 0.66 / 0.68 / 0.66) · equal-weight RRF fusion with BM25 *hurts* (0.574 vs 0.667) · the top error was the same § of the wrong program (42 % of top-5 slots), fixed by a rule-based program filter with no losses · remaining errors: multi-step questions and the unofficial guide outranking the statute |
 | Method | Gold labels frozen first; dev / test split with no shared evidence; comparisons fixed in advance, exact McNemar per language; post-hoc decisions labelled as such; per-type error analysis |
 | Engineering | Hand-written BM25; sentence-transformers (BGE-M3, bge-reranker-v2-m3) with self-tests against silent NaN; Azure OpenAI gpt-5.4-mini translations, cached and committed (≈ $0.16 total); rule-based version selection (§ 30 transition rules, never the LLM); GitHub Actions CI; a test that keeps private data out of git |
@@ -272,6 +273,77 @@ the per-language McNemar rows are valid tests (the pooled "all" row overstates
 significance). The dev split (33 pairs) is too small to tune on and was used only
 as a go / no-go check.
 
+## Cited answers and refusal (W4)
+
+```bash
+python src/answer.py run --split test                  # retrieve + answer (Azure gpt-5.4-mini), cached
+python src/eval_answer.py --split test                 # automatic metrics
+python src/answer.py run --split test --closed-book    # control: no passages
+python src/judge.py run --split test --judge gpt-5.4   # LLM judge (validated on 20 hand labels, see below)
+```
+
+[`src/answer.py`](src/answer.py): the applicable PO comes from the rules and is given
+to the model as a fact; retrieval returns German passages; gpt-5.4-mini answers with
+structured output (strict JSON schema): `answerable` (false = refusal), `answer` in
+the question's language, `citations` (passage number + verbatim German quote),
+`missing`. The prompt was tuned on the dev split (three rounds) and then frozen.
+Answers to the WhatsApp questions stay in `data/local/`.
+
+Two retrieval settings, test split (294 answers, 237 answerable, 57 refusal questions):
+
+- **r1**: the v0.1 best setting (reranker scored with the question as asked, 5 passages).
+- **r2**: the reranker scores with the German glossary translation of the question,
+  and the model gets 10 passages. Found in a check *after* the r1 results
+  ([`retrieval_checks_test.md`](results/retrieval_checks_test.md): Recall@5 0.717 →
+  0.789, English 0.646 → 0.810), dev split unchanged, then fixed and run once.
+
+| metric (test) | r1 | r2 | how |
+|---|---|---|---|
+| refusal accuracy, v1 refusals (out-of-domain) | 97% | 97% | script |
+| refusal accuracy, v1.1 hard in-domain refusals | 100% (18/18) | 100% (18/18) | script |
+| false refusals on answerable questions | 15.2% | **8.9%** | script |
+| … of which the gold passage *was* retrieved | 13 of 36 | 15 of 21 | script |
+| gold passage cited (answered questions) | 76% | **84%** | script |
+| — multi-step questions (all gold cited) | 32% | 55% | script |
+| quotes found verbatim in the cited passage | 94% | 92% | script |
+| answer in the question's language | 99.7% | 98.6% | langdetect, quotes removed |
+| German quotation copied into the answer text | 9% | 9% | script (prompt rule broken) |
+| answered with a wrong main conclusion | 9.0% | 8.8% | judge, see below |
+| **questions that get an answer with the right main conclusion** | 77.2% | **83.1%** | judge; refusals count as not answered |
+| — WhatsApp questions | 54% | 67% | |
+| cost per answer | $0.0026 | $0.0034 | gpt-5.4-mini, list prices unverified |
+
+r1 → r2 end-to-end: 20 questions better, 6 worse; per language zh 0.77 → 0.81, en
+0.77 → 0.85, de 0.77 → 0.84, each not significant on its own (exact McNemar). The gain
+comes from answering more (fewer false refusals, more multi-step questions), not
+from more accurate answers: the share of wrong answers stays at 9%.
+
+**Closed-book control** (same model, no passages): it refuses 95% of the answerable
+questions; the 13 it answers cite no correct paragraph, and 3 of 18 cited paragraphs
+do not exist. Its first run had copied the one § in the prompt (§ 30 Abs. 1, from the
+version note) into 37 of 43 citations; the closed-book prompt now names no §, and the
+anchored run is kept in `results/answers/`. Without retrieval the model knows that
+it does not know — and when it answers anyway, the citations are wrong.
+
+**The LLM judge and how far it can be trusted.** gpt-5.4 rates each answer as
+correct (key points agree with the reviewed reference answer) yes / partial / no.
+The author labelled 20 answers to Chinese questions blind, all as correct; the
+judge disagreed on 12. After reading the judge's reasons the author changed three
+labels (q034 and q068 have a wrong main conclusion, q054 turns a deadline around),
+so these three are not blind. Result:
+
+- *wrong main conclusion* (no vs. yes / partial): judge v1 and author agree on 20 of 20
+  — partly circular, because two of the author's "no" came from reading the judge;
+- *fully correct vs. incomplete*: agreement 0.55 (κ 0.28); the judge counts more
+  of the reference's context as essential than the author does. A second prompt
+  (v2) that defines "key points" reached 0.60 (κ 0.31) on the same 20 labels
+  (in-sample), so no "fully correct" rate is reported. Reported numbers use judge
+  v1, written before any label was seen.
+
+Caveats: one run per configuration (on dev, rewording one sentence moved false
+refusals by one question); the three language versions of a question are not
+independent; the human check covers 20 Chinese answers only.
+
 ## Findings so far
 
 - **The table of contents is not reliable.** The 2024 PO's TOC still lists
@@ -294,9 +366,9 @@ as a go / no-go check.
 
 - **v0.1** (this release): corpus, evaluation set v1, retrieval comparison, error
   analysis, program filter, reranker.
-- **Next**: cited answers in the question's language with refusal when the evidence
-  is missing (validated LLM judge, model-size comparison, closed-book control);
-  source tiers (the guide / FAQ ranked first is the main remaining error);
+- **W4** (done): cited answers with refusal, closed-book control, LLM judge with a
+  human check, retrieval r2.
+- **Next**: model-size comparison (gpt-5.4-nano / mini / full); source tiers (the guide / FAQ ranked first is the main remaining error);
   multi-query retrieval for multi-step questions; vector database with metadata
   filters; agent with tools and an MCP server; FastAPI + Docker; Azure deployment.
 

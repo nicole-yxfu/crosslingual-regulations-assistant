@@ -269,6 +269,13 @@ class RerankerCache(unittest.TestCase):
         self.assertEqual([c for c, _ in fresh.search("q", k=2)], ["b", "a"])
         path.unlink()
 
+    def test_score_query_replaces_the_question_for_scoring_only(self):
+        seen = []
+        r = self.make(None, lambda q, t: (seen.append(q), 1.0 if t == "alpha" else 0.0)[1])
+        top = r.search("frage auf englisch", k=2, original="question as asked", score_query="deutsche Übersetzung")
+        self.assertEqual([c for c, _ in top], ["a", "b"])
+        self.assertEqual(set(seen), {"deutsche Übersetzung"})
+
     def test_non_finite_scores_fail_loudly(self):
         r = self.make(None, lambda q, t: float("nan"))
         with self.assertRaises(RuntimeError):
