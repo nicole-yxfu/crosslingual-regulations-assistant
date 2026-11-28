@@ -311,7 +311,7 @@ Two retrieval settings, test split (294 answers, 237 answerable, 57 refusal ques
 | answered with a wrong main conclusion | 9.0% | 8.8% | judge, see below |
 | **questions that get an answer with the right main conclusion** | 77.2% | **83.1%** | judge; refusals count as not answered |
 | — WhatsApp questions | 54% | 67% | |
-| cost per answer | $0.0026 | $0.0034 | gpt-5.4-mini, list prices unverified |
+| cost per answer | $0.0026 | $0.0034 | gpt-5.4-mini, OpenAI list prices; Azure unverified |
 
 r1 → r2 end-to-end: 20 questions better, 6 worse; per language zh 0.77 → 0.81, en
 0.77 → 0.85, de 0.77 → 0.84, each not significant on its own (exact McNemar). The gain
@@ -340,6 +340,29 @@ so these three are not blind. Result:
   (in-sample), so no "fully correct" rate is reported. Reported numbers use judge
   v1, written before any label was seen.
 
+**Model size** (same r2 retrieval and frozen prompt, test split; `answer.py run --model`):
+
+| | gpt-5.4-nano | gpt-5.4-mini | gpt-5.4 |
+|---|---|---|---|
+| questions with a right main conclusion | 72.2% | 83.1% | 89.0%¹ |
+| — synthetic | 81.6% | 89.1% | 89.7% |
+| — WhatsApp (real) | 46.0% | 66.7% | 87.3% |
+| answered with a wrong main conclusion | 4.5% | 8.8% | 6.2% |
+| false refusals | 24.5% | 8.9% | 5.1% |
+| hard in-domain refusals refused | 94% | 100% | 83% |
+| quotes verbatim | 95% | 92% | 98% |
+| cost per answer (list prices) | $0.0008 | $0.0034 | $0.0125 |
+| latency p50 | 1.8 s | 2.4 s | 3.8 s |
+
+¹ judged by gpt-5.4 itself (the judge model), so possibly optimistic.
+
+nano → mini: better in every language (en p = 0.02, de p = 0.008, zh n.s.); nano mostly
+fails by refusing. mini → gpt-5.4: +6 points, significant only for German (p = 0.03),
+at 3.7× the cost, and it answers 3 of 18 hard refusal questions. **Model size barely
+matters on the synthetic questions (89% vs. 90%) but a lot on the real ones (67% →
+87%)**: an evaluation on synthetic questions alone would undersell the larger model.
+The default stays gpt-5.4-mini.
+
 Caveats: one run per configuration (on dev, rewording one sentence moved false
 refusals by one question); the three language versions of a question are not
 independent; the human check covers 20 Chinese answers only.
@@ -367,8 +390,8 @@ independent; the human check covers 20 Chinese answers only.
 - **v0.1** (this release): corpus, evaluation set v1, retrieval comparison, error
   analysis, program filter, reranker.
 - **W4** (done): cited answers with refusal, closed-book control, LLM judge with a
-  human check, retrieval r2.
-- **Next**: model-size comparison (gpt-5.4-nano / mini / full); source tiers (the guide / FAQ ranked first is the main remaining error);
+  human check, retrieval r2, model-size comparison (nano / mini / full).
+- **Next**: source tiers (the guide / FAQ ranked first is the main remaining error);
   multi-query retrieval for multi-step questions; vector database with metadata
   filters; agent with tools and an MCP server; FastAPI + Docker; Azure deployment.
 

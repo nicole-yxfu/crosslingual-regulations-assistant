@@ -38,7 +38,7 @@ from pathlib import Path
 from answer import ANSWERS, load_answers, load_split
 from eval_questions import ADDENDUM_QUESTIONS, load_corpus
 from evaluate import EVAL_AS_OF
-from llm import DEFAULT_DEPLOYMENT, DEFAULT_PRICE_IN, DEFAULT_PRICE_OUT, load_env
+from llm import DEFAULT_DEPLOYMENT, load_env, prices
 from versions import PO_2017, PO_2024, get_applicable_po
 
 LANG_ORDER = ["zh", "en", "de"]
@@ -229,7 +229,8 @@ def report(scored: list[dict], title: str, price_in: float, price_out: float) ->
     cost = (tin * price_in + tout * price_out) / 1e6
     lat = sorted(s["latency_s"] for s in scored)
     lines += ["", f"Cost: {tin} prompt + {tout} completion tokens ≈ ${cost:.3f} "
-              f"(${cost / max(len(scored), 1):.4f} per answer, prices {price_in}/{price_out} USD per 1M, unverified). "
+              f"(${cost / max(len(scored), 1):.4f} per answer, list prices {price_in}/{price_out} USD per 1M, "
+              f"Azure unverified). "
               f"Latency p50 {lat[len(lat) // 2]:.1f} s (cached answers keep their original latency)."]
     if any(s["source"] == "whatsapp_group" for s in scored):
         lines += ["", "whatsapp_group: questions kept out of this repository; aggregate numbers only."]
@@ -272,8 +273,7 @@ def main(argv: list[str]) -> int:
                          f"run src/answer.py run --split {args.split}" + (" --closed-book" if args.closed_book else ""))
     title = (f"Answers: {deployment}, "
              f"{'closed book' if args.closed_book else f'open book, retrieval {retrieval}'}, {args.split} split")
-    text = report(scored, title, float(env.get("LLM_PRICE_IN", DEFAULT_PRICE_IN)),
-                  float(env.get("LLM_PRICE_OUT", DEFAULT_PRICE_OUT)))
+    text = report(scored, title, *prices(deployment, env))
     out = ANSWERS / f"{deployment}_{mode}_{args.split}_summary.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")

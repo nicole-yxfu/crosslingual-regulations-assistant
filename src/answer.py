@@ -245,6 +245,7 @@ def main(argv: list[str]) -> int:
     r.add_argument("--limit", type=int, default=None, help="first N questions only (smoke test)")
     r.add_argument("--allow-drafts", action="store_true", help="pipeline check before the review is done")
     r.add_argument("--retrieval", choices=sorted(RETRIEVAL_CONFIGS), default=DEFAULT_RETRIEVAL)
+    r.add_argument("--model", default=None, help="Azure deployment that answers (default: AZURE_OPENAI_DEPLOYMENT)")
     s = sub.add_parser("show")
     s.add_argument("qid")
     s.add_argument("lang")
@@ -273,7 +274,7 @@ def main(argv: list[str]) -> int:
     from llm import LLM
 
     questions = load_split(args.split, args.allow_drafts)[: args.limit]
-    llm = LLM.from_env()
+    llm = LLM.from_env(args.model)
     retrieved = None if args.closed_book else retrieve(questions, chunks, args.retrieval)
     rows, new = answer_all(questions, chunks_by_id, retrieved, llm, args.closed_book)
     refused = sum(not r["output"]["answerable"] for r in rows)

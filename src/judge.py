@@ -94,14 +94,14 @@ JUDGE_SCHEMA = {
 }
 
 
-def current_answers(split: str, retrieval: str = DEFAULT_RETRIEVAL) -> list[tuple[dict, dict]]:
+def current_answers(split: str, retrieval: str = DEFAULT_RETRIEVAL, model: str | None = None) -> list[tuple[dict, dict]]:
     """(question, answer row) for the answers made with the current prompt."""
     from retrieval import load_chunks
 
     chunks = {c["chunk_id"]: c for c in load_chunks()}
     questions = load_split(split)
     retrieved = retrieve(questions, list(chunks.values()), retrieval)
-    deployment = load_env().get("AZURE_OPENAI_DEPLOYMENT", DEFAULT_DEPLOYMENT)
+    deployment = model or load_env().get("AZURE_OPENAI_DEPLOYMENT", DEFAULT_DEPLOYMENT)
     cache = load_answers(deployment, "open")
     out = []
     for q in questions:
@@ -196,6 +196,7 @@ def main(argv: list[str]) -> int:
     r = sub.add_parser("run")
     r.add_argument("--split", default="test")
     r.add_argument("--retrieval", default=DEFAULT_RETRIEVAL)
+    r.add_argument("--answers-model", default=None, help="deployment whose answers are judged (default: .env)")
     r.add_argument("--judge", required=True, help="Azure deployment name of the judge model")
     r.add_argument("--version", default=JUDGE_VERSION, choices=sorted(JUDGE_PROMPTS))
     a = sub.add_parser("agree")
@@ -251,11 +252,10 @@ def main(argv: list[str]) -> int:
 
     if args.cmd == "run":
         from llm import LLM, chat_json
-        llm = LLM.from_env()
-        llm.deployment = args.judge
+        llm = LLM.from_env(args.judge)
         done = load_judgements(args.judge, args.version)
         new = 0
-        for q, row in current_answers(args.split, args.retrieval):
+        for q, row in current_answers(args.split, args.retrieval, args.answers_model):
             if q["type"] == "refusal" or not row["output"]["answerable"]:
                 continue
             h = answer_hash(row)

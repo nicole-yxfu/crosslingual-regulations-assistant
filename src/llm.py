@@ -21,6 +21,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ENV_FILE = ROOT / ".env"
 DEFAULT_PRICE_IN, DEFAULT_PRICE_OUT = 0.75, 4.50  # USD per 1M tokens, unverified
+# USD per 1M tokens (input, output), OpenAI list prices from the model pages, looked up
+# 2026-11-28; Azure Global Standard is assumed to match (unverified). Keyed by deployment name.
+PRICES = {"gpt-5.4-nano": (0.20, 1.25), "gpt-5.4-mini": (0.75, 4.50), "gpt-5.4": (2.50, 15.00)}
+
+
+def prices(deployment: str, env: dict | None = None) -> tuple[float, float]:
+    """(input, output) price per 1M tokens: LLM_PRICE_IN / _OUT override, else PRICES, else mini."""
+    env = env or {}
+    pin, pout = PRICES.get(deployment, (DEFAULT_PRICE_IN, DEFAULT_PRICE_OUT))
+    return float(env.get("LLM_PRICE_IN", pin)), float(env.get("LLM_PRICE_OUT", pout))
 # The deployment the committed translations in data/translations/ were made with,
 # so results reproduce without an .env file.
 DEFAULT_DEPLOYMENT = "gpt-5.4-mini"
@@ -69,7 +79,8 @@ class LLM:
     max_retries: int = 5
 
     @classmethod
-    def from_env(cls) -> LLM:
+    def from_env(cls, deployment: str | None = None) -> LLM:
+        """deployment: another Azure deployment of the same resource (default: AZURE_OPENAI_DEPLOYMENT)."""
         from openai import OpenAI
 
         env = load_env()
@@ -81,9 +92,9 @@ class LLM:
         # a timeout is an APIConnectionError, which chat() retries
         client = OpenAI(base_url=env["AZURE_OPENAI_ENDPOINT"].rstrip("/") + "/openai/v1/",
                         api_key=env["AZURE_OPENAI_API_KEY"], timeout=90.0)
-        usage = Usage(price_in=float(env.get("LLM_PRICE_IN", DEFAULT_PRICE_IN)),
-                      price_out=float(env.get("LLM_PRICE_OUT", DEFAULT_PRICE_OUT)))
-        return cls(env["AZURE_OPENAI_DEPLOYMENT"], client, usage)
+        deployment = deployment or env["AZURE_OPENAI_DEPLOYMENT"]
+        price_in, price_out = prices(deployment, env)
+        return cls(deployment, client, Usage(price_in=price_in, price_out=price_out))
 
     def chat(self, system: str, user: str, effort: str = "low", schema: dict | None = None) -> str:
         """One chat call with retries. With `schema` (a JSON schema), the reply is
