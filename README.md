@@ -450,6 +450,87 @@ Two things only real questions showed:
   the exam-office page but missed the guide. The frozen labels stay as they are;
   without these two, real refusals were refused 18 of 18.
 
+## Agent and MCP server (W6–W7)
+
+```bash
+python src/modules.py 2017                       # module table of PO 2017 (SQLite)
+python src/agent.py ask "Ich habe 2023 angefangen. Welche Pflichtmodule muss ich machen?" --enrolled 2023-10
+python src/agent.py run --split test --type multi_step
+python src/eval_answer.py --split test --agent --type multi_step
+python scripts/check_mcp.py                      # start the MCP server as a client would, call all tools
+```
+
+**Tools.** The PDF text of the Anlage loses the semester columns, so the module
+tables of both PO versions were copied by hand into [`data/modules.csv`](data/modules.csv)
+(PDF page in every row; a test checks the totals against § 5 Abs. 2: 36 / 27 ECTS
+compulsory, 51 / 60 elective, 120 overall) and loaded into SQLite. Three tools, the
+LLM never writes SQL:
+
+| tool | what it does |
+|---|---|
+| `search_regulations(query, po_version)` | version + program filter as in the pipeline, BGE-M3 top 20 → reranker, 5 passages; the agent writes German queries, so the reranker scores German against German (as in r2) |
+| `get_applicable_po(enrollment_date, switched_to_new_po)` | the § 30 rules from `src/versions.py`, no LLM |
+| `get_modules(po_version, module, category)` | module table: compulsory / elective, semesters, assessment, ECTS, totals (parameterised SQL) |
+
+**Agent** ([`src/agent.py`](src/agent.py)): LangGraph's prebuilt ReAct agent with
+gpt-5.4-mini, these three tools and nothing else, at most 5 rounds of tool calls,
+and a final structured answer whose citations name chunk ids (a citation must be a
+chunk a tool returned in that run). Every question writes a JSONL trace: each tool
+call with its arguments, the chunk ids it returned, tokens, cost and seconds per
+step. Instead of Langfuse (planned, but its server stack does not fit next to two
+models on an 8 GB machine), these traces are the observability layer.
+
+**Agent vs. one-shot** on the 21 multi-step test questions × zh / en / de (63 rows;
+one-shot = r2 retrieval with 10 passages; same model; judge v1):
+
+| | one-shot (r2) | agent |
+|---|---|---|
+| right main conclusion (end to end) | 84.1 % | 84.1 % |
+| every needed Absatz cited | 54 % | 56 % |
+| answered with a wrong main conclusion | 9 of 62 | **3 of 56** |
+| refused | 1 | 7 |
+| tool calls per question | — | 2.1 (never hit the limit) |
+| citations of chunks no tool returned | — | 0 |
+| cost per question | $0.0040 | $0.0050 |
+| latency p50 (local, 8 GB Mac) | 3 s | 19 s |
+
+**The agent does not win.** Same end-to-end accuracy (5 questions each way), but a
+different behaviour: it refuses more and answers wrongly less often, at +25 % cost
+and about 6× the latency. 63 rows support a case study, not a significance claim
+(exact McNemar per language: all p ≥ 0.5).
+
+**Where it fails, from the traces.** Of the 63 runs, 35 cite every needed Absatz; 12
+find only part of the evidence (31 of all runs searched only once); 9 retrieve
+everything but leave one Absatz uncited; 7 refuse although the evidence was
+returned. Example q010 ("I'm sick on the day of the exam and can't go. What do I
+need to do?"): one German search found § 17 Abs. 1–3, the agent answered, and the
+second piece — how to withdraw in C@MPUS — sits on the *English* exam-office page,
+which a German statute-style query does not reach. The instruction that helps the
+reranker on statutes hides the procedural page.
+
+**A bug the first run exposed:** LangGraph produces the structured final answer in a
+separate LLM call that does not see the agent's system prompt, so 8 of 21 English
+questions were answered in German (the tool results are German). The fix passes the
+full instructions to that step (`response_format=(prompt, schema)`); the first run
+is kept in `results/answers/` (language 87 % → 95 % after the fix).
+
+**On an 8 GB Mac**: BGE-M3 and the reranker must be loaded in the main thread
+(loading inside LangGraph's tool threads fails), BGE-M3 runs in float16 for queries
+(same top-20 set as float32 for 86 of 90 queries), and the warm-up must bypass the
+reranker's score cache — a cached warm-up computed nothing, so the first real search
+ran cold for 17–24 s. About 6–9 s per question after a 40 s start.
+
+**MCP server** ([`src/mcp_server.py`](src/mcp_server.py)): the same three functions as
+read-only MCP tools (official Python SDK, stdio), so Claude Desktop or any MCP client
+can query the regulations with the evaluated filters and data.
+[`scripts/check_mcp.py`](scripts/check_mcp.py) starts it as a client would and calls
+every tool. Claude Desktop entry:
+
+```json
+"mcpServers": {"stuttgart-cl-regulations": {
+  "command": "/path/to/python3", "args": ["/path/to/repo/src/mcp_server.py"]}}
+```
+
 ## Findings so far
 
 - **The table of contents is not reliable.** The 2024 PO's TOC still lists
@@ -476,9 +557,10 @@ Two things only real questions showed:
   human check, retrieval r2, model-size comparison (nano / mini / full).
 - **W5** (done): Qdrant with payload filters (identical to brute force), source-tier
   rule (null result, reported), version / source-conflict answer metrics.
-- **Next**: multi-step questions (the main remaining error: 55 % have every needed
-  Absatz cited) with an agent that can search more than once, tools exposed as an
-  MCP server; FastAPI + Docker; Azure deployment.
+- **W6–W7** (done): module table in SQLite, three tools, LangGraph agent with JSONL
+  traces, agent vs. one-shot on multi-step questions (a tie, with fewer wrong
+  answers and more refusals), MCP server.
+- **Next**: FastAPI + Docker, German introduction, demo; Azure deployment.
 
 ## License
 

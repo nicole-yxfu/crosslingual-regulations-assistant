@@ -144,10 +144,14 @@ def score(row: dict, q: dict, corpus: dict[str, dict], addendum: frozenset[str] 
     out = row["output"]
     refused = not out["answerable"]
     applicable = get_applicable_po(q["enrollment_date"], q["switched_to_new_po"], as_of=EVAL_AS_OF).doc_id
-    cited, quote_ok, fabricated = [], [], 0
+    cited, quote_ok, fabricated, unseen = [], [], 0, 0
     for c in out["citations"]:
         if row["mode"] == "open":
             cid = row["retrieved"][c["passage"] - 1]
+        elif row["mode"] == "agent":           # cites a chunk id; it must exist and a tool must have returned it
+            cid = c.get("chunk_id") if c.get("chunk_id") in corpus else None
+            fabricated += cid is None
+            unseen += bool(cid) and cid not in (row["retrieved"] or [])
         else:
             cid, exists = parse_citation(c["citation"], applicable, corpus)
             fabricated += not exists
@@ -163,7 +167,8 @@ def score(row: dict, q: dict, corpus: dict[str, dict], addendum: frozenset[str] 
             "addendum": q["qid"] in addendum,
             "refused": refused, "n_cited": len(cited), "content_filtered": bool(row.get("content_filtered")),
             # was any gold chunk among the passages? (open book) - tells a retrieval miss from a model refusal
-            "gold_in_passages": row["mode"] == "open" and bool(gold & set(row["retrieved"] or [])),
+            "gold_in_passages": row["mode"] in ("open", "agent") and bool(gold & set(row["retrieved"] or [])),
+            "cited_unseen": unseen, "n_tool_calls": row.get("n_tool_calls"), "hit_limit": row.get("hit_limit"),
             "precision": (sum(c in gold | support for c in valid) / len(cited)) if cited else None,
             "gold_cited": gold_cited, "quote_ok": quote_ok, "fabricated": fabricated,
             # None when the answer text is empty (closed-book refusals often are)
@@ -209,6 +214,13 @@ def metric_rows(scored: list[dict]) -> dict[str, str]:
         "quotes found verbatim in the cited chunk": rate(quotes),
         "fabricated § (citations)": rate([True] * sum(s["fabricated"] for s in answered)
                                         + [False] * sum(s["n_cited"] - s["fabricated"] for s in answered)),
+        "agent: tool calls per question (mean)": mean([s["n_tool_calls"] for s in scored
+                                                       if s.get("n_tool_calls") is not None]),
+        "agent: stopped at the tool-call limit": rate([bool(s["hit_limit"]) for s in scored
+                                                      if s.get("hit_limit") is not None]),
+        "agent: citations of chunks no tool returned": rate([True] * sum(s.get("cited_unseen", 0) for s in scored)
+                                                           + [False] * sum(s["n_cited"] - s.get("cited_unseen", 0)
+                                                                           for s in scored)),
         "answer in the question's language (non-empty answers)": rate([s["lang_ok"] for s in scored
                                                                       if s["lang_ok"] is not None]),
         "version questions: cite only the applicable PO (W5)": rate(
@@ -266,6 +278,8 @@ def main(argv: list[str]) -> int:
     p.add_argument("--questions", type=Path, nargs="*", default=None,
                    help="question files instead of the eval set (e.g. the WhatsApp holdout); "
                         "the summary is named after the file")
+    p.add_argument("--agent", action="store_true", help="score the agent's answers (src/agent.py traces)")
+    p.add_argument("--type", default=None, help="only questions of this type, e.g. multi_step")
     args = p.parse_args(argv)
     env = load_env()
     deployment = args.deployment or env.get("AZURE_OPENAI_DEPLOYMENT", DEFAULT_DEPLOYMENT)
@@ -274,6 +288,8 @@ def main(argv: list[str]) -> int:
     from retrieval import load_chunks
 
     questions = load_split(args.split, args.allow_drafts, args.questions)
+    if args.type:
+        questions = [q for q in questions if q["type"] == args.type]
     if args.questions:
         args.split = args.questions[0].stem
     corpus = load_corpus()
@@ -283,11 +299,17 @@ def main(argv: list[str]) -> int:
     retrieved = None if args.closed_book else retrieve(questions, list(chunks_by_id.values()), retrieval)
     if not args.closed_book and retrieval != "r1":
         mode = f"open-{retrieval}"
+    if args.agent:
+        from agent import agent_hash, load_traces
+        answers, mode = load_traces(deployment), "agent"
     scored, missing = [], []
     for q in questions:
-        ids = None if args.closed_book else retrieved[(q["qid"], q["lang"])]
-        h = prompt_hash(*build_prompt(q, None if ids is None else [chunks_by_id[c] for c in ids]))
-        row = answers.get((q["qid"], q["lang"], h))
+        if args.agent:
+            row = answers.get((q["qid"], q["lang"], agent_hash(q)))
+        else:
+            ids = None if args.closed_book else retrieved[(q["qid"], q["lang"])]
+            h = prompt_hash(*build_prompt(q, None if ids is None else [chunks_by_id[c] for c in ids]))
+            row = answers.get((q["qid"], q["lang"], h))
         if row is None:
             missing.append(f"{q['qid']}/{q['lang']}")
             continue
@@ -295,9 +317,11 @@ def main(argv: list[str]) -> int:
     if missing:
         raise SystemExit(f"{len(missing)} answers missing for the current prompt (e.g. {missing[:3]}): "
                          f"run src/answer.py run --split {args.split}" + (" --closed-book" if args.closed_book else ""))
-    title = (f"Answers: {deployment}, "
-             f"{'closed book' if args.closed_book else f'open book, retrieval {retrieval}'}, {args.split} split")
+    setting = "agent" if args.agent else "closed book" if args.closed_book else f"open book, retrieval {retrieval}"
+    title = f"Answers: {deployment}, {setting}, {args.split} split" + (f", {args.type} only" if args.type else "")
     text = report(scored, title, *prices(deployment, env))
+    if args.type:
+        args.split = f"{args.split}_{args.type}"
     out = ANSWERS / f"{deployment}_{mode}_{args.split}_summary.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")

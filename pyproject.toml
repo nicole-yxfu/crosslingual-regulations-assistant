@@ -14,6 +14,7 @@ dependencies = [
     "qdrant-client==1.19.1",
     "langgraph==1.2.20",
     "langchain-openai==1.4.3",
+    "mcp==2.2.0",
 ]
 
 [project.optional-dependencies]
@@ -33,3 +34,4 @@ select = ["E", "F", "W", "I", "UP"]
 "src/answer.py" = ["E501"]
 "src/judge.py" = ["E501"]
 "src/agent.py" = ["E501"]
+"src/mcp_server.py" = ["E501"]

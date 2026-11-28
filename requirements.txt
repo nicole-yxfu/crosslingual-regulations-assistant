@@ -12,3 +12,5 @@ qdrant-client==1.19.1
 # agent (src/agent.py): LangGraph prebuilt ReAct agent; langchain-openai 1.4.x keeps openai on 2.x
 langgraph==1.2.20
 langchain-openai==1.4.3
+# MCP server (src/mcp_server.py)
+mcp==2.2.0

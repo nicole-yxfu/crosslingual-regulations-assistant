@@ -128,6 +128,17 @@ class Metrics(unittest.TestCase):
                          ("po_msc_cl_2017:§5:Abs3", True))
         self.assertEqual(EA.parse_citation("no paragraph here", "po_msc_cl_2024", CORPUS), (None, False))
 
+    def test_agent_citations_must_exist_and_have_been_returned(self):
+        row = {"mode": "agent", "retrieved": ["po_msc_cl_2024:§19:Abs2"],
+               "output": {"answerable": True, "answer": "Twice.", "missing": "", "citations": [
+                   {"chunk_id": "po_msc_cl_2024:§19:Abs2", "quote": "zweimal wiederholt"},
+                   {"chunk_id": "po_msc_cl_2024:§17:Abs1", "quote": "Rücktritt"},     # exists, never returned
+                   {"chunk_id": "po_msc_cl_2024:§99", "quote": "x"}]},               # does not exist
+               "prompt_tokens": 1, "completion_tokens": 1, "latency_s": 1.0, "n_tool_calls": 2, "hit_limit": False}
+        s = EA.score(row, q(), CORPUS)
+        self.assertEqual((s["fabricated"], s["cited_unseen"], s["gold_cited"]), (1, 1, True))
+        self.assertEqual(s["quote_ok"], [True, True, False])
+
     def test_refusal_and_language(self):
         s = EA.score(self.row([], answerable=False, answer="Die Unterlagen regeln das nicht."),
                      q(type_="refusal", gold=(), lang="de"), CORPUS)

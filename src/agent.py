@@ -61,6 +61,12 @@ Rules:
 5. Sources have ranks: binding regulation > exam-office page > student guide. If a lower source contradicts a regulation, follow the regulation and point out the contradiction."""
 
 LANG_NAMES = {"zh": "Chinese", "en": "English", "de": "German"}
+# The final structured answer is a separate LLM call that does not see the agent's system
+# prompt (LangGraph). Without this prompt, 8 of 21 English test questions were answered in
+# German (the tool results are German). Fixed 2026-11-28; the first run is kept and reported.
+FINAL_PROMPT = SYSTEM + """
+
+Now write the final answer from the tool results above. `answer` must be in {language}."""
 
 
 class Citation(BaseModel):
@@ -104,7 +110,7 @@ class Tools:
             # bypass the score cache (a cached warm-up query computed nothing and warmed nothing)
             texts = [chunk_text(c) for c in self.chunks[:8]]
             self._rerank.model.predict([("Prüfung", t) for t in texts], batch_size=4, show_progress_bar=False)
-            self._dense.model.encode(["Prüfungsordnung"], normalize_embeddings=True)
+            self._dense.model.encode(["Prüfungsordnung"], normalize_embeddings=True, show_progress_bar=False)
 
     def search_regulations(self, query: str, po_version: str = "2024") -> dict:
         if po_version not in VERSION_DOC:
@@ -213,7 +219,8 @@ class Agent:
         self.tools.load_search()
         self.graph_for = lambda language: create_react_agent(
             self.model, langchain_tools(self.tools),
-            prompt=SYSTEM.format(max_calls=MAX_TOOL_CALLS, language=language), response_format=FinalAnswer)
+            prompt=SYSTEM.format(max_calls=MAX_TOOL_CALLS, language=language),
+            response_format=(FINAL_PROMPT.format(max_calls=MAX_TOOL_CALLS, language=language), FinalAnswer))
 
     def ask(self, q: dict) -> dict:
         from langgraph.errors import GraphRecursionError
@@ -270,7 +277,7 @@ def trace_record(q: dict, state: dict | None, seconds: float, hit_limit: bool, d
 
 
 def agent_hash(q: dict) -> str:
-    key = json.dumps([SYSTEM, MAX_TOOL_CALLS, SEARCH_K, SEARCH_DEPTH, q["text"], q["lang"], q.get("enrollment_date"),
+    key = json.dumps([SYSTEM, FINAL_PROMPT, MAX_TOOL_CALLS, SEARCH_K, SEARCH_DEPTH, q["text"], q["lang"], q.get("enrollment_date"),
                       q.get("switched_to_new_po")], ensure_ascii=False)
     return hashlib.sha256(key.encode()).hexdigest()[:12]
 
@@ -322,7 +329,11 @@ def main(argv: list[str]) -> int:
     for q in questions:
         if (q["qid"], q["lang"], agent_hash(q)) in done:
             continue
-        rec = agent.ask(q)
+        try:
+            rec = agent.ask(q)
+        except Exception as e:   # e.g. a network drop after the SDK's retries: skip, a re-run fills it in
+            print(f"  {q['qid']}/{q['lang']}: FAILED ({type(e).__name__}: {str(e)[:80]}), not cached", flush=True)
+            continue
         path = traces_path(agent.deployment, is_private(q))
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as f:
